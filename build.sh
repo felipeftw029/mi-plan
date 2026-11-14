@@ -71,7 +71,7 @@ cat > "$P/app/src/main/AndroidManifest.xml" <<'G'
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -126,6 +126,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -177,6 +180,12 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (web != null) web.evaluateJavascript("window.aplicarTema&&aplicarTema()", null);
     }
 
     @Override
@@ -259,6 +268,30 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return false;
             }
+        }
+
+        @JavascriptInterface
+        public boolean modoOscuroSistema() {
+            int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return m == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void colorBarras(String hex, boolean oscuro) {
+            runOnUiThread(() -> {
+                try {
+                    int c = Color.parseColor(hex);
+                    getWindow().setNavigationBarColor(c);
+                    getWindow().setStatusBarColor(oscuro ? c : Color.parseColor("#0f3d3e"));
+                    View d = getWindow().getDecorView();
+                    int f = d.getSystemUiVisibility();
+                    f = oscuro ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                    d.setSystemUiVisibility(f);
+                    web.setBackgroundColor(c);
+                } catch (Exception ignored) {
+                }
+            });
         }
 
         @JavascriptInterface
