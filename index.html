@@ -204,6 +204,13 @@ async function subir(){
   if(pendingSave){pendingSave=false;subir()}
 }
 
+const PAGOS_NOV=[["one",294622],["rappi",599335],["davi",366119],["oro",1743958]];
+function agregarPagosNov(o){
+  if(o.pagosNovAgregados)return;
+  o.pagos=o.pagos||[];
+  for(const [d,m] of PAGOS_NOV) o.pagos.push({id:uid(),ts:1,fecha:"2026-11-09",deuda:d,monto:m,nota:"Mínimo de noviembre (ya estaba descontado de la deuda)",previo:true});
+  o.pagosNovAgregados=true;
+}
 function migrar(o){
   const d=DEFAULT_STATE();
   if(!o||typeof o!=="object")return d;
@@ -212,6 +219,7 @@ function migrar(o){
   if(oc.ingreso!=null && !oc.ingresos){oc.ingresos=[{n:"Sueldo neto",v:oc.ingreso,dia:30}]}
   delete oc.ingreso;
   o.config=Object.assign({},d.config,oc);
+  agregarPagosNov(o);
   for(const g of (o.gastos||[])) if(g.cat==="Otro (fuera del presupuesto)") g.cat="Otro";
   for(const f of o.config.fijos){ if(f.dia==null){ if(f.n==="Arriendo")f.dia=5; else if(f.n==="Servicios")f.dia=15; } }
   return o;
@@ -251,7 +259,7 @@ function saldoActual(id){
   const last=regs[regs.length-1];
   let s=last.saldo;
   const t0=last.ts||0;
-  for(const p of S.pagos) if(p.deuda===id && (p.ts||1)>t0) s-=p.monto;
+  for(const p of S.pagos) if(p.deuda===id && !p.previo && (p.ts||1)>t0) s-=p.monto;
   for(const g of S.gastos) if(g.medio==="credito" && g.deuda===id && (g.ts||1)>t0) s+=g.monto;
   return Math.max(0,s);
 }
@@ -321,13 +329,41 @@ function proyeccion(){
   if(totalDeuda()<=1) libreEn={y:now.getFullYear(),m:now.getMonth()+1};
   return {este,mk,filas,cierre,interes,libreEn};
 }
+function modoAuto(){return (S.config.modoSemanal||"auto")==="auto"}
+function finDeMes(d){return hoy(new Date(d.getFullYear(),d.getMonth()+1,0))}
+function pendientesMes(mk){
+  const c=S.config;const fp=S.fijosPagados[mk]||{};
+  const fij=c.fijos.filter(x=>!fp[x.n]).reduce((a,x)=>a+num(x.v),0);
+  let tarj=0;
+  if(mk===hoy().slice(0,7)){const P=proyeccion();if(P.este)for(const d of S.deudas){const x=P.este.r[d.id];tarj+=Math.max(0,x.min+x.extra-pagadoMes(d.id,mk))}}
+  const ah=mk>=(S.planDesde||"0000-00")?Math.max(0,c.fondoMensual-ahorroMes(mk)):0;
+  return {fij,tarj,ah,total:fij+tarj+ah};
+}
+function presupuestoAuto(ini){
+  const lun=parseD(ini);const mk=ini.slice(0,7);const DM=dispMes(mk);
+  if(!DM.algunIngreso) return null;
+  const finM=finDeMes(lun);const hoyS=hoy();
+  // si ajustaste el saldo esta semana, el reparto arranca desde ese ajuste
+  const ajs=[...S.gastos.filter(g=>g.ajuste),...S.extras.filter(x=>x.concepto==="Ajuste de saldo")].filter(x=>x.fecha>=ini&&x.fecha<=hoyS).sort((x,y)=>(x.ts||0)-(y.ts||0));
+  const aj=ajs[ajs.length-1];const desde=aj?aj.fecha:ini;const cut=aj?(aj.ts||0):0;
+  const gastSem=S.gastos.filter(g=>g.fecha>=desde&&g.fecha<=hoyS&&mesKey(g.fecha)===mk&&g.medio!=="credito"&&!g.ajuste&&(!aj||(g.ts||0)>cut)).reduce((a,g)=>a+g.monto,0);
+  const dispIni=DM.disp+gastSem;const pend=pendientesMes(mk);
+  const diasRest=diasEntre(desde,finM)+1;const finSem=new Date(lun);finSem.setDate(finSem.getDate()+6);
+  const diasSem=Math.min(diasEntre(desde,hoy(finSem))+1,diasRest);
+  const libre=Math.max(0,dispIni-pend.total);
+  const parte=libre*diasSem/diasRest;
+  const diasSigMes=Math.max(0,diasEntre(finM,hoy(finSem)));
+  const sig=diasSigMes*totalSemanal()/7;
+  return {valor:Math.round(parte+sig),libre,pend,diasRest,diasSem,sig,desde,aj:!!aj,cut};
+}
 function semanaInfo(off=0){
   const base=parseD(lunes());base.setDate(base.getDate()+7*off);
   const ini=hoy(base);const finD=new Date(base);finD.setDate(finD.getDate()+6);const fin=hoy(finD);
-  const gs=S.gastos.filter(g=>g.fecha>=ini&&g.fecha<=fin&&esSemanal(g.cat));
-  const gastado=gs.reduce((a,g)=>a+g.monto,0);const pres=totalSemanal();
+  let auto=null;if(off===0&&modoAuto())auto=presupuestoAuto(ini);
+  const gs=S.gastos.filter(g=>g.fecha>=ini&&g.fecha<=fin&&!g.ajuste&&(auto?true:esSemanal(g.cat))&&(!(auto&&auto.aj)||(g.fecha>=auto.desde&&(g.ts||0)>auto.cut)));
+  const gastado=gs.reduce((a,g)=>a+g.monto,0);const pres=auto?auto.valor:totalSemanal();
   const t=hoy();const diasRest=off===0?Math.max(1,diasEntre(t,fin)+1):7;
-  return {ini,fin,gs,gastado,pres,queda:pres-gastado,diasRest};
+  return {ini,fin,gs,gastado,pres,queda:pres-gastado,diasRest,auto};
 }
 function dispMes(mk){
   const c=S.config;const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
@@ -387,7 +423,7 @@ function vInicio(){
     <div class="grid2"><div class="stat"><span class="small muted">Disponible del mes</span><b style="font-size:20px;color:${DM.disp<0?"var(--bad)":"var(--ok)"}">${$$(DM.disp)}</b><span class="small muted">Entró ${$$(DM.entra)} · salió ${$$(DM.sale)}</span></div>
     <div class="stat" data-act="ir-tab" data-t="semana" style="cursor:pointer"><span class="small muted">Para gastar esta semana</span><b style="font-size:20px;color:${W.queda<0?"var(--bad)":"var(--ink)"}">${$$(W.queda)}</b><span class="small muted">≈ ${$$(Math.max(0,W.queda)/W.diasRest)} por día</span></div></div>`;
   if(!DM.algunIngreso){const ing=S.config.ingresos[0];if(ing)h+=`<div class="note" style="margin:10px 0 0">Para ver tu disponible, marca tu ingreso del mes cuando llegue.<button class="btn" data-act="toggle-ing" data-n="${esc(ing.n)}" data-mk="${mkHoy}">Ya me llegó: ${esc(ing.n)} (${$$(ing.v)})</button></div>`}
-  h+=`<button class="btn sec" data-act="ir-tab" data-t="gastos">Ver el mes completo</button></div>`;
+  h+=`<div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="abrir-ajuste">Ajustar a lo que tengo</button><button class="btn sec" style="margin:0" data-act="ir-tab" data-t="gastos">Ver el mes</button></div></div>`;
   h+=`</div><div data-sec="deuda">`;
   h+=`<div class="card hero">
     <div class="muted small">Deuda total en tarjetas (estimada)</div>
@@ -569,6 +605,7 @@ function vSemana(){
     ${semOffset===0&&W.queda>0?`<div class="small muted">≈ ${$$(W.queda/W.diasRest)} por día · ${W.diasRest} ${W.diasRest===1?"día":"días"} hasta el domingo</div>`:""}</div>
     <div class="bar ${pct>100?"bad":pct>80?"warn":""}"><i style="width:${Math.min(100,pct)}%"></i></div>
     <div class="row small muted" style="margin-top:4px"><span>Gastado ${$$(W.gastado)}</span><span>Presupuesto ${$$(W.pres)}</span></div>
+    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de la semana que caen en el mes siguiente usan tu presupuesto fijo`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
   if(semOffset===0){
     h+=`<div class="card"><h2>Anotar un gasto</h2>
@@ -581,11 +618,14 @@ function vSemana(){
       <p class="small muted" style="margin:8px 0 0">Para gastos de otra fecha o gastos ocasionales (salud, regalos…), usa el botón +.</p></div>`;
   }
   h+=`<div class="card"><div class="row"><h2 style="margin:0">Por categoría</h2><button class="mini" data-act="editar-semanal">Cambiar presupuesto</button></div><div class="stack" style="margin-top:10px">`;
+  const fac=W.auto&&totalSemanal()>0?W.pres/totalSemanal():1;
   for(const c of cats){
-    const g=W.gs.filter(x=>x.cat===c.n).reduce((a,x)=>a+x.monto,0);const p=num(c.v)>0?g/num(c.v)*100:0;const q=num(c.v)-g;
-    h+=`<div class="catrow" data-act="q-cat" data-c="${esc(c.n)}"><div class="row small"><span><b>${esc(c.n)}</b></span><span class="num">${q>=0?"quedan "+$$(q):"te pasaste "+$$(-q)}</span></div><div class="bar ${p>100?"bad":p>80?"warn":""}"><i style="width:${Math.min(100,p)}%"></i></div><div class="small muted">${$$(g)} de ${$$(c.v)}</div></div>`;
+    const pc=Math.round(num(c.v)*fac);
+    const g=W.gs.filter(x=>x.cat===c.n).reduce((a,x)=>a+x.monto,0);const p=pc>0?g/pc*100:(g>0?101:0);const q=pc-g;
+    h+=`<div class="catrow" data-act="q-cat" data-c="${esc(c.n)}"><div class="row small"><span><b>${esc(c.n)}</b></span><span class="num">${q>=0?"quedan "+$$(q):"te pasaste "+$$(-q)}</span></div><div class="bar ${p>100?"bad":p>80?"warn":""}"><i style="width:${Math.min(100,p)}%"></i></div><div class="small muted">${$$(g)} de ${$$(pc)}</div></div>`;
   }
-  h+=`</div><p class="small muted" style="margin:10px 0 0">El presupuesto se reinicia cada lunes. Lo que no gastes en la semana queda disponible en tu mes.</p></div>`;
+  if(W.auto){const og=W.gs.filter(x=>!esSemanal(x.cat)).reduce((a,x)=>a+x.monto,0);if(og>0)h+=`<div><div class="row small"><span><b>Ocasionales</b></span><span class="num">${$$(og)}</span></div><div class="small muted">También salen de lo de esta semana</div></div>`}
+  h+=`</div><p class="small muted" style="margin:10px 0 0">${modoAuto()?"Cada lunes se vuelve a repartir lo que te queda del mes. Si una semana gastas menos, las siguientes reciben más.":"El presupuesto se reinicia cada lunes. Lo que no gastes en la semana queda disponible en tu mes."}</p></div>`;
   h+=`<div class="tag">Gastos de la semana</div><div class="card list">`;
   if(!W.gs.length)h+=`<div class="muted small">Sin gastos anotados esta semana.</div>`;
   for(const g of [...W.gs].sort((a,b)=>(b.ts||0)-(a.ts||0))) h+=`<div class="row"><div><b>${esc(g.cat)}</b> ${g.medio==="credito"?'<span class="pill bad">crédito</span>':""}<div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="del-gasto" data-id="${g.id}">Borrar</button></div></div>`;
@@ -594,8 +634,12 @@ function vSemana(){
 }
 function editorSemanal(){
   const c=S.config;const t=totalSemanal();
+  const au=modoAuto();
   return `<h2 style="margin:0 0 4px">Mi presupuesto semanal</h2>
-   <p class="small muted" style="margin:0">Es la plata para el día a día de cada semana. Pon cuánto quieres gastar por semana en cada cosa.</p>
+   <label>¿Cómo se calcula lo de cada semana?</label>
+   <div class="seg"><button data-act="modo-sem" data-m="auto" class="${au?"on":""}">Según lo que queda del mes</button><button data-act="modo-sem" data-m="fijo" class="${!au?"on":""}">Monto fijo</button></div>
+   <p class="small muted" style="margin:8px 0 0">${au?"Automático: cada semana recibe una parte igual de lo que te queda del mes, por días. Los montos de abajo se usan para el plan de las tarjetas y para repartir entre categorías.":"Fijo: cada semana tienes los montos de abajo, sin importar cuánto quede en el mes."}</p>
+   <p class="small muted" style="margin:8px 0 0">Plata del día a día por semana, por categoría:</p>
    ${c.semanales.map((x,i)=>`<div class="row" style="margin-top:8px"><input data-ps="n" data-i="${i}" value="${esc(x.n)}" style="flex:1.3"><input data-ps="v" data-i="${i}" value="${x.v}" inputmode="numeric" style="flex:1"><button class="mini" data-act="ps-del" data-i="${i}">✕</button></div>`).join("")}
    <button class="btn sec" data-act="ps-add">+ Agregar categoría</button>
    <div class="note" style="margin:12px 0 0">Total: <b id="ps-total">${$$(t)} por semana · ${$$(t*c.semanas)} al mes</b><br><span class="small">Si subes este valor, queda menos para las tarjetas y la fecha en que quedas libre se corre.</span></div>
@@ -800,6 +844,17 @@ document.addEventListener("click",async e=>{
   if(act!=="ir-respaldo"&&a.tagName!=="A")e.preventDefault();
   const val=id=>document.getElementById(id)?.value;
   switch(act){
+    case "modo-sem": leerEditorSemanal();S.config.modoSemanal=a.dataset.m;document.getElementById("sheet").innerHTML=editorSemanal();break;
+    case "abrir-ajuste":{const mk=hoy().slice(0,7);const DM=dispMes(mk);abrirModal(`<h2 style="margin:0 0 6px">Ajustar a lo que tengo</h2>
+      <p class="small muted" style="margin:0">Según lo que has anotado, tu disponible del mes es <b>${$$(DM.disp)}</b>. Si en realidad tienes otra cantidad (por gastos que no anotaste), escribe cuánto tienes hoy para el resto del mes.</p>
+      <label>¿Cuánto tienes hoy?</label><input id="aj-real" inputmode="numeric" placeholder="Ej. 400000" style="font-size:18px">
+      <p class="small muted" style="margin:8px 0 0">Si ya pagaste todo lo del mes (arriendo, servicios, tarjetas), márcalo en la pestaña Mes antes de ajustar. Así el ajuste solo cubre lo que gastaste sin anotar.</p>
+      <button class="btn" data-act="guardar-ajuste">Ajustar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);setTimeout(()=>document.getElementById("aj-real")?.focus(),50);break}
+    case "guardar-ajuste":{const raw=val("aj-real");if(!raw)return toast("Escribe cuánto tienes");const real=num(raw);const mk=hoy().slice(0,7);const dif=real-dispMes(mk).disp;
+      if(Math.abs(dif)<1){cerrarModal();toast("Ya coincide ✓");break}
+      if(dif<0)S.gastos.push({id:uid(),ts:Date.now(),fecha:hoy(),cat:"Ajuste de saldo",monto:-dif,medio:"debito",nota:"Gastos no anotados",ajuste:true});
+      else S.extras.push({id:uid(),ts:Date.now(),fecha:hoy(),concepto:"Ajuste de saldo",monto:dif});
+      cerrarModal();guardar();toast("Listo: tu disponible ahora es "+$$(real));break}
     case "ajuste": ajuste=a.dataset.id||null;window.scrollTo(0,0);render();break;
     case "tema": ui().tema=a.dataset.t;guardar();break;
     case "tg-tab":{const u=ui();u.tabs[a.dataset.k]=!u.tabs[a.dataset.k];guardar();break}
@@ -862,7 +917,7 @@ document.addEventListener("click",async e=>{
     case "del-item":{const k=a.dataset.l;guardarListaSilencioso(k);S.config[k].splice(+a.dataset.i,1);guardar();break}
     case "save-deudas":{document.querySelectorAll("[data-dd]").forEach(inp=>{const d=deuda(inp.dataset.dd);const k=inp.dataset.k;d[k]=k==="tasa"?num(inp.value)/100:num(inp.value)});guardar();toast("Tarjetas guardadas ✓");break}
     case "reset": abrirModal(`<h2>¿Seguro?</h2><p class="small muted">Se borra todo lo que has anotado y la app vuelve a los saldos de noviembre de 2026.</p><button class="btn danger" data-act="confirm-reset">Sí, borrar todo</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break;
-    case "confirm-reset": S=DEFAULT_STATE();cerrarModal();guardar();toast("Listo, empezamos de nuevo");break;
+    case "confirm-reset": S=DEFAULT_STATE();agregarPagosNov(S);cerrarModal();guardar();toast("Listo, empezamos de nuevo");break;
   }
 });
 let restaurarPend=null, c=null;
@@ -878,6 +933,7 @@ window.atras=function(){
 };
 /* ===================== Arranque ===================== */
 S=migrar(lsGet()||DEFAULT_STATE());
+if(!S.pagosNovAgregados){agregarPagosNov(S);lsSet(S)}
 render();
 setSync("Conectando con tu cuenta…");
 conectar();
