@@ -400,7 +400,7 @@ function render(){
   if(ui().tabs[tab]===false)tab="inicio";
   nav();
   const v=document.getElementById("view");
-  v.innerHTML=({inicio:vInicio,pagos:vPagos,semana:vSemana,gastos:vGastos,espera:vEspera,mas:vMas})[tab]();
+  v.innerHTML=({inicio:vInicio,pagos:vPagos,informe:vInforme,semana:vSemana,gastos:vGastos,espera:vEspera,mas:vMas})[tab]();
   const ini=ui().inicio;v.querySelectorAll("[data-sec]").forEach(e=>{if(ini[e.dataset.sec]===false)e.style.display="none"});
 }
 
@@ -423,7 +423,7 @@ function vInicio(){
     <div class="grid2"><div class="stat"><span class="small muted">Disponible del mes</span><b style="font-size:20px;color:${DM.disp<0?"var(--bad)":"var(--ok)"}">${$$(DM.disp)}</b><span class="small muted">Entró ${$$(DM.entra)} · salió ${$$(DM.sale)}</span></div>
     <div class="stat" data-act="ir-tab" data-t="semana" style="cursor:pointer"><span class="small muted">Para gastar esta semana</span><b style="font-size:20px;color:${W.queda<0?"var(--bad)":"var(--ink)"}">${$$(W.queda)}</b><span class="small muted">≈ ${$$(Math.max(0,W.queda)/W.diasRest)} por día</span></div></div>`;
   if(!DM.algunIngreso){const ing=S.config.ingresos[0];if(ing)h+=`<div class="note" style="margin:10px 0 0">Para ver tu disponible, marca tu ingreso del mes cuando llegue.<button class="btn" data-act="toggle-ing" data-n="${esc(ing.n)}" data-mk="${mkHoy}">Ya me llegó: ${esc(ing.n)} (${$$(ing.v)})</button></div>`}
-  h+=`<div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="abrir-ajuste">Ajustar a lo que tengo</button><button class="btn sec" style="margin:0" data-act="ir-tab" data-t="gastos">Ver el mes</button></div></div>`;
+  h+=`<div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="abrir-ajuste">Ajustar a lo que tengo</button><button class="btn sec" style="margin:0" data-act="ir-tab" data-t="gastos">Ver el mes</button></div><button class="btn sec" data-act="ir-informe" data-k="mes">📈 Informes y PDF</button></div>`;
   h+=`</div><div data-sec="deuda">`;
   h+=`<div class="card hero">
     <div class="muted small">Deuda total en tarjetas (estimada)</div>
@@ -517,6 +517,7 @@ function vMes(){
   let h=`<div class="card"><div class="row"><button class="mini" data-act="mes" data-d="-1">‹</button><b>${mesNombre(y,m)}</b><button class="mini" data-act="mes" data-d="1">›</button></div>
    <div class="grid2" style="margin-top:12px"><div class="stat"><span class="small muted">Entró</span><b style="color:var(--ok)">${$$(entra)}</b></div><div class="stat"><span class="small muted">Salió</span><b>${$$(sale)}</b></div></div>
    <div class="row" style="margin-top:10px"><span><b>Disponible ahora</b></span><b class="num" style="font-size:20px;color:${entra-sale<0?"var(--bad)":"var(--ok)"}">${$$(entra-sale)}</b></div>
+   <button class="btn sec" data-act="ir-informe" data-k="mes">📈 Ver informe de este mes / exportar PDF</button>
    <p class="small muted" style="margin:6px 0 0">Disponible = lo que entró menos lo que salió. Solo cuenta lo que marcaste como recibido o pagado y lo que anotaste. Las compras con tarjeta de crédito no salen de tu cuenta este mes: se suman a la deuda.</p></div>`;
   h+=`<div class="tag">Ingresos</div><div class="card"><div class="small muted" style="margin-bottom:4px">Toca para marcar como recibido</div>`;
   for(const x of c.ingresos) h+=chk(rec[x.n],"toggle-ing",`data-n="${esc(x.n)}" data-mk="${mk}"`,esc(x.n)+(x.dia?` <span class="small muted">· día ${x.dia}</span>`:""),$$(x.v));
@@ -571,7 +572,7 @@ function formRegistro(){
 let regAh="aporte";
 function abrirRegistro(t){if(t)regTipo=t;abrirModal(`<h2 style="margin:0 0 10px">Registrar</h2><div id="regform">${formRegistro()}</div>`)}
 function refrescarRegistro(){
-  const keep={};["r-monto","r-nota","r-fecha","r-concepto"].forEach(id=>{const e=document.getElementById(id);if(e)keep[id]=e.value});
+  const keep={};["r-monto","r-nota","r-fecha","r-concepto","r-cat","r-deuda"].forEach(id=>{const e=document.getElementById(id);if(e)keep[id]=e.value});
   document.getElementById("regform").innerHTML=formRegistro();
   for(const k in keep){const e=document.getElementById(k);if(e)e.value=keep[k]}
 }
@@ -607,6 +608,7 @@ function vSemana(){
     <div class="row small muted" style="margin-top:4px"><span>Gastado ${$$(W.gastado)}</span><span>Presupuesto ${$$(W.pres)}</span></div>
     ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de la semana que caen en el mes siguiente usan tu presupuesto fijo`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
+  h+=`<button class="btn sec" style="margin:0 0 12px" data-act="ir-informe" data-k="semana">📈 Informe de esta semana</button>`;
   if(semOffset===0){
     h+=`<div class="card"><h2>Anotar un gasto</h2>
       <input id="q-monto" inputmode="numeric" placeholder="¿Cuánto gastaste?" style="font-size:18px">
@@ -707,6 +709,7 @@ function presupuestoCard(){
 let ajuste=null;
 const MENU=[
   {grupo:"Tu dinero",items:[
+    {id:"__informe",ic:"📈",t:"Informes y PDF",d:()=>"Gastos e ingresos por día o por rango"},
     {id:"presupuesto",ic:"📊",t:"Mi presupuesto del mes",d:()=>`Disponible para tarjetas: ${$$(disponibleMes(1))}`},
     {id:"ingresos",ic:"💵",t:"Ingresos fijos",d:()=>`${$$(totalIngresosRec())} al mes`},
     {id:"fijos",ic:"🏠",t:"Gastos fijos",d:()=>`${S.config.fijos.length} gastos · ${$$(totalFijos())} al mes`},
@@ -744,7 +747,7 @@ function vMas(){
   let h="";
   for(const g of MENU){
     h+=`<div class="tag">${g.grupo}</div><div class="card" style="padding:4px 14px">`;
-    for(const it of g.items) h+=`<div class="mrow" data-act="ajuste" data-id="${it.id}"><span class="mic">${it.ic}</span><span style="flex:1"><b>${it.t}</b><div class="small muted mdesc">${esc(it.d())}</div></span><span class="muted">›</span></div>`;
+    for(const it of g.items) h+=`<div class="mrow" data-act="${it.id==="__informe"?"ir-informe":"ajuste"}" data-id="${it.id}"><span class="mic">${it.ic}</span><span style="flex:1"><b>${it.t}</b><div class="small muted mdesc">${esc(it.d())}</div></span><span class="muted">›</span></div>`;
     h+=`</div>`;
   }
   return h;
@@ -844,6 +847,11 @@ document.addEventListener("click",async e=>{
   if(act!=="ir-respaldo"&&a.tagName!=="A")e.preventDefault();
   const val=id=>document.getElementById(id)?.value;
   switch(act){
+    case "ir-informe":{if(tab!=="informe")infVolver=tab;tab="informe";if(a.dataset.k){infPreset=a.dataset.k;[infIni,infFin]=rangoPreset(infPreset)}window.scrollTo(0,0);render();break}
+    case "inf-preset": infPreset=a.dataset.k;[infIni,infFin]=rangoPreset(infPreset);render();break;
+    case "inf-rango":{let i=val("inf-ini"),f=val("inf-fin");if(!i||!f)return toast("Elige las dos fechas");if(i>f)[i,f]=[f,i];infIni=i;infFin=f;infPreset="custom";render();break}
+    case "inf-pdf": exportarPdf();break;
+    case "inf-compartir":{const R=datosInforme(infIni,infFin);const bin=pdfInforme(R);const ok=window.Android.compartirPdf(`informe-mi-plan-${R.ini}${R.ini!==R.fin?"_a_"+R.fin:""}.pdf`,btoa(bin));if(!ok)toast("No se pudo compartir el PDF");break}
     case "modo-sem": leerEditorSemanal();S.config.modoSemanal=a.dataset.m;document.getElementById("sheet").innerHTML=editorSemanal();break;
     case "abrir-ajuste":{const mk=hoy().slice(0,7);const DM=dispMes(mk);abrirModal(`<h2 style="margin:0 0 6px">Ajustar a lo que tengo</h2>
       <p class="small muted" style="margin:0">Según lo que has anotado, tu disponible del mes es <b>${$$(DM.disp)}</b>. Si en realidad tienes otra cantidad (por gastos que no anotaste), escribe cuánto tienes hoy para el resto del mes.</p>
@@ -927,10 +935,221 @@ function renombrarMarcas(k){}
 window.atras=function(){
   const m=document.getElementById("modal");
   if(m.classList.contains("show")){if(psBackup){S.config.semanales=psBackup;psBackup=null}cerrarModal();return true}
+  if(tab==="informe"){tab=infVolver||"inicio";window.scrollTo(0,0);render();return true}
   if(tab==="mas"&&ajuste){ajuste=null;window.scrollTo(0,0);render();return true}
   if(tab!=="inicio"){tab="inicio";window.scrollTo(0,0);render();return true}
   return false;
 };
+/* ===================== Informes ===================== */
+let infIni=null, infFin=null, infPreset="mes";
+function rangoPreset(k){
+  const n=new Date();const t=hoy(n);
+  if(k==="hoy")return [t,t];
+  if(k==="semana"){const l=lunes();const f=parseD(l);f.setDate(f.getDate()+6);return [l,hoy(f)]}
+  if(k==="mes")return [t.slice(0,7)+"-01",finDeMes(n)];
+  if(k==="mespasado"){const d=new Date(n.getFullYear(),n.getMonth()-1,1);return [hoy(d),finDeMes(d)]}
+  if(k==="30"){const d=new Date(n);d.setDate(d.getDate()-29);return [hoy(d),t]}
+  if(k==="anio")return [n.getFullYear()+"-01-01",n.getFullYear()+"-12-31"];
+  return [infIni||t,infFin||t];
+}
+function fechaMarca(mk,dia){const [y,m]=mk.split("-").map(Number);const ult=new Date(y,m,0).getDate();return mk+"-"+pad(Math.min(Math.max(1,num(dia)||1),ult))}
+function mesesEntre(ini,fin){const r=[];let [y,m]=ini.split("-").map(Number);const [y2,m2]=fin.split("-").map(Number);while(y<y2||(y===y2&&m<=m2)){r.push(y+"-"+pad(m));m++;if(m>12){m=1;y++}}return r}
+function fmtF(s){return s.slice(8)+"/"+s.slice(5,7)+"/"+s.slice(0,4)}
+function datosInforme(ini,fin){
+  const en=f=>f>=ini&&f<=fin;const c=S.config;
+  const gastos=S.gastos.filter(g=>en(g.fecha));
+  const cash=gastos.filter(g=>g.medio!=="credito"), cred=gastos.filter(g=>g.medio==="credito");
+  const extras=S.extras.filter(x=>en(x.fecha));
+  const ingFijos=[], fijPag=[];
+  for(const mk of mesesEntre(ini,fin)){
+    const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
+    for(const x of c.ingresos) if(rec[x.n]){const f=fechaMarca(mk,x.dia||30);if(en(f))ingFijos.push({fecha:f,n:x.n,monto:num(x.v)})}
+    for(const x of c.fijos) if(fp[x.n]){const f=fechaMarca(mk,x.dia||1);if(en(f))fijPag.push({fecha:f,n:x.n,monto:num(x.v)})}
+  }
+  const pagos=S.pagos.filter(p=>en(p.fecha));
+  const ah=S.ahorro.filter(x=>en(x.fecha));
+  const sum=a=>a.reduce((s,x)=>s+x.monto,0);
+  const porCat={};for(const g of gastos){const k=g.cat;porCat[k]=porCat[k]||{total:0,cred:0,n:0};porCat[k].total+=g.monto;porCat[k].n++;if(g.medio==="credito")porCat[k].cred+=g.monto}
+  const porDia={};for(const g of gastos){porDia[g.fecha]=(porDia[g.fecha]||0)+g.monto}
+  const porTarj={};for(const p of pagos){porTarj[p.deuda]=(porTarj[p.deuda]||0)+p.monto}
+  const credTarj={};for(const g of cred){credTarj[g.deuda]=(credTarj[g.deuda]||0)+g.monto}
+  const dias=diasEntre(ini,fin)+1;
+  const diaDia=sum(gastos.filter(g=>esSemanal(g.cat)));
+  const R={ini,fin,dias,gastos,cash,cred,extras,ingFijos,fijPag,pagos,ah,porCat,porDia,porTarj,credTarj,
+    tIng:sum(ingFijos)+sum(extras),tIngFijos:sum(ingFijos),tExtras:sum(extras),
+    tCash:sum(cash),tCred:sum(cred),tFij:sum(fijPag),tPagos:sum(pagos),
+    tAporte:sum(ah.filter(x=>x.monto>0)),tRetiro:-sum(ah.filter(x=>x.monto<0)),
+    diaDia,presDiaDia:totalSemanal()/7*dias};
+  R.tAhorro=R.tAporte-R.tRetiro;
+  R.tSalio=R.tCash+R.tFij+R.tPagos+Math.max(0,R.tAhorro);
+  R.neto=R.tIng-R.tSalio;
+  // movimientos
+  const mv=[];
+  for(const x of ingFijos)mv.push({f:x.fecha,t:"Ingreso fijo",d:x.n,m:x.monto,s:1});
+  for(const x of extras)mv.push({f:x.fecha,t:"Ingreso extra",d:x.concepto,m:x.monto,s:1});
+  for(const x of fijPag)mv.push({f:x.fecha,t:"Gasto fijo",d:x.n,m:x.monto,s:-1});
+  for(const g of gastos)mv.push({f:g.fecha,t:g.medio==="credito"?"Gasto con crédito":"Gasto",d:g.cat+(g.nota?" · "+g.nota:""),m:g.monto,s:g.medio==="credito"?0:-1});
+  for(const p of pagos)mv.push({f:p.fecha,t:"Pago tarjeta",d:deuda(p.deuda)?.n||p.deuda,m:p.monto,s:-1});
+  for(const x of ah)mv.push({f:x.fecha,t:x.monto>=0?"Ahorro (aporte)":"Ahorro (retiro)",d:x.nota||"Fondo de emergencia",m:Math.abs(x.monto),s:x.monto>=0?-1:1});
+  mv.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);
+  R.mov=mv;
+  return R;
+}
+function vInforme(){
+  if(!infIni){[infIni,infFin]=rangoPreset(infPreset)}
+  const R=datosInforme(infIni,infFin);
+  const P=[["hoy","Hoy"],["semana","Esta semana"],["mes","Este mes"],["mespasado","Mes pasado"],["30","Últimos 30 días"],["anio","Este año"]];
+  let h=`<button class="mini" data-act="ir-tab" data-t="${infVolver}" style="margin-bottom:12px">‹ Volver</button>
+  <div class="card"><h2>Informe</h2>
+    <div class="chips">${P.map(([k,l])=>`<button data-act="inf-preset" data-k="${k}" class="${infPreset===k?"on":""}">${l}</button>`).join("")}</div>
+    <div class="grid2" style="margin-top:8px"><div><label>Desde</label><input type="date" id="inf-ini" value="${infIni}"></div><div><label>Hasta</label><input type="date" id="inf-fin" value="${infFin}"></div></div>
+    <button class="btn sec" data-act="inf-rango">Ver este rango</button>
+    <button class="btn" data-act="inf-pdf">${ES_APK?"Guardar y abrir PDF":"Exportar PDF"}</button>
+    ${ES_APK?`<button class="btn sec" data-act="inf-compartir">Compartir PDF (WhatsApp, Drive, correo)</button>`:""}
+  </div>`;
+  h+=`<div class="tag">${fmtF(R.ini)}${R.ini!==R.fin?" al "+fmtF(R.fin):""} · ${R.dias} ${R.dias===1?"día":"días"}</div>
+  <div class="card"><div class="grid2"><div class="stat"><span class="small muted">Entró</span><b style="color:var(--ok)">${$$(R.tIng)}</b></div><div class="stat"><span class="small muted">Salió</span><b>${$$(R.tSalio)}</b></div></div>
+  <div class="row" style="margin-top:10px"><b>Balance</b><b class="num" style="color:${R.neto<0?"var(--bad)":"var(--ok)"}">${$$(R.neto)}</b></div>
+  <table style="margin-top:10px">
+   <tr><td>Ingresos fijos recibidos</td><td class="num">${$$(R.tIngFijos)}</td></tr>
+   <tr><td>Ingresos extra</td><td class="num">${$$(R.tExtras)}</td></tr>
+   <tr><td>Gastos fijos pagados</td><td class="num">${$$(R.tFij)}</td></tr>
+   <tr><td>Gastos (débito y efectivo)</td><td class="num">${$$(R.tCash)}</td></tr>
+   <tr><td>Pagos a tarjetas</td><td class="num">${$$(R.tPagos)}</td></tr>
+   <tr><td>Ahorro neto</td><td class="num">${$$(R.tAhorro)}</td></tr>
+   <tr><td style="color:var(--bad)">Compras con crédito (suman deuda)</td><td class="num" style="color:var(--bad)">${$$(R.tCred)}</td></tr>
+  </table>
+  <p class="small muted" style="margin:8px 0 0">Día a día: gastaste ${$$(R.diaDia)} frente a un presupuesto de ${$$(R.presDiaDia)} para ${R.dias} días (${R.presDiaDia>0?Math.round(R.diaDia/R.presDiaDia*100):0}%).</p></div>`;
+  // categorias
+  const cats=Object.entries(R.porCat).sort((a,b)=>b[1].total-a[1].total);const tg=cats.reduce((s,x)=>s+x[1].total,0);
+  h+=`<div class="tag">Gastos por categoría · ${$$(tg)}</div><div class="card stack">`;
+  if(!cats.length)h+=`<div class="small muted">No hay gastos en este rango.</div>`;
+  for(const [k,v] of cats){const p=tg>0?v.total/tg*100:0;h+=`<div><div class="row small"><span><b>${esc(k)}</b> <span class="muted">· ${v.n} ${v.n===1?"gasto":"gastos"}</span></span><span class="num">${$$(v.total)} · ${p.toFixed(0)}%</span></div><div class="bar"><i style="width:${p}%"></i></div>${v.cred>0?`<div class="small" style="color:var(--bad)">${$$(v.cred)} con crédito</div>`:""}</div>`}
+  h+=`</div>`;
+  // por dia
+  if(R.dias>1&&R.dias<=62){
+    const dd=[];const d=parseD(R.ini);for(let i=0;i<R.dias;i++){const f=hoy(d);dd.push([f,R.porDia[f]||0]);d.setDate(d.getDate()+1)}
+    const mx=Math.max(1,...dd.map(x=>x[1]));const W=340,H=120,bw=W/dd.length;
+    h+=`<div class="tag">Gastos por día</div><div class="card"><svg viewBox="0 0 ${W} ${H+16}" style="width:100%;height:auto">${dd.map(([f,v],i)=>`<rect x="${(i*bw+bw*0.15).toFixed(1)}" y="${(H-v/mx*H).toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${(v/mx*H).toFixed(1)}" rx="1.5" fill="var(--brand2)"><title>${f}: ${$$(v)}</title></rect>`).join("")}
+      <text x="0" y="${H+13}" font-size="9" fill="var(--muted)">${fmtF(R.ini).slice(0,5)}</text><text x="${W}" y="${H+13}" font-size="9" fill="var(--muted)" text-anchor="end">${fmtF(R.fin).slice(0,5)}</text></svg>
+      <div class="row small muted"><span>Promedio por día: ${$$(tg/R.dias)}</span><span>Día más alto: ${$$(mx)}</span></div></div>`;
+  }
+  // tarjetas
+  const tk=Object.keys(R.porTarj).concat(Object.keys(R.credTarj)).filter((v,i,a)=>a.indexOf(v)===i);
+  if(tk.length){h+=`<div class="tag">Tarjetas</div><div class="card"><table><tr><th>Tarjeta</th><th>Pagado</th><th>Compras</th></tr>${tk.map(k=>`<tr><td>${esc(deuda(k)?.n||k)}</td><td class="num">${$$(R.porTarj[k]||0)}</td><td class="num" style="color:${R.credTarj[k]?"var(--bad)":"inherit"}">${$$(R.credTarj[k]||0)}</td></tr>`).join("")}</table></div>`}
+  // movimientos
+  h+=`<div class="tag">Movimientos · ${R.mov.length}</div><div class="card list">`;
+  if(!R.mov.length)h+=`<div class="small muted">Sin movimientos en este rango.</div>`;
+  for(const x of [...R.mov].reverse().slice(0,300))h+=`<div class="row"><div><b>${esc(x.t)}</b><div class="small muted">${fmtF(x.f)} · ${esc(x.d)}</div></div><span class="num" style="color:${x.s>0?"var(--ok)":x.s===0?"var(--bad)":"var(--ink)"}">${x.s>0?"+":x.s<0?"−":""}${$$(x.m)}</span></div>`;
+  if(R.mov.length>300)h+=`<div class="small muted">Se muestran los 300 más recientes. El PDF los trae todos.</div>`;
+  h+=`</div>`;
+  return h;
+}
+
+/* ---------- Generador de PDF (sin librerías) ---------- */
+const WA={"€":128,"‚":130,"„":132,"…":133,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151};
+function pdfTxt(s){let o="";for(const ch of String(s)){let c=ch.codePointAt(0);if(WA[ch])c=WA[ch];else if(ch==="−")c=45;else if(ch==="≈")c=126;else if(ch==="✓")c=118;else if(c>255||(c>=128&&c<160))c=63;const k=String.fromCharCode(c);o+=(k==="("||k===")"||k==="\\")?"\\"+k:k}return o}
+function anchoTxt(s,sz,b){const w={" ":278,".":278,",":278,"$":556,"-":333,"−":333,"+":584,"%":889,"/":278,":":278};let t=0;for(const ch of String(s)){t+=(w[ch]??(/[0-9]/.test(ch)?556:/[A-ZÁÉÍÓÚÑ]/.test(ch)?(b?722:667):/[mwMW]/.test(ch)?833:/[il|]/.test(ch)?222:(b?556:520)))}return t/1000*sz}
+function hex2rgb(h){const n=parseInt(h.slice(1),16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255].map(v=>v.toFixed(3)).join(" ")}
+function nuevoPdf(){
+  const pages=[];let cur=null;const PW=595,PH=842,M=40;
+  const doc={y:0,
+    page(){cur=[];pages.push(cur);this.y=PH-M},
+    need(h){if(this.y-h<M+20)this.page()},
+    text(x,y,s,sz=10,bold=false,col="#17201F",align="left"){let xx=x;if(align==="right")xx=x-anchoTxt(s,sz,bold);cur.push(`BT /${bold?"F2":"F1"} ${sz} Tf ${hex2rgb(col)} rg ${xx.toFixed(1)} ${y.toFixed(1)} Td (${pdfTxt(s)}) Tj ET`)},
+    rect(x,y,w,h,col){cur.push(`${hex2rgb(col)} rg ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`)},
+    line(x1,y1,x2,y2,col="#D9E0DC",w=0.6){cur.push(`${hex2rgb(col)} RG ${w} w ${x1} ${y1} m ${x2} ${y2} l S`)},
+    PW,PH,M,
+    build(){
+      const objs=[];const add=s=>{objs.push(s);return objs.length};
+      add("<< /Type /Catalog /Pages 2 0 R >>");add("PAGES");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      const kids=[];
+      pages.forEach((p,i)=>{
+        p.push(`BT /F1 8 Tf 0.5 0.55 0.55 rg ${PW-M-40} 22 Td (${pdfTxt("Página "+(i+1)+" de "+pages.length)}) Tj ET`);
+        const st=p.join("\n");const c=add(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`);
+        kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${c} 0 R >>`));
+      });
+      objs[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+" 0 R").join(" ")}] /Count ${kids.length} >>`;
+      let out="%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";const off=[];
+      objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+      const xr=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+      return out; // cadena latin1
+    }};
+  doc.page();return doc;
+}
+function pdfInforme(R){
+  const d=nuevoPdf();const M=d.M,W=d.PW-2*M,X2=d.PW-M;const DARK="#0F3D3E",TEAL="#1D6B5F",MUT="#5F6B69",RED="#C0392B",OK="#1F8A4C";
+  const $p=v=>$$(v).replace(/ /g," ");
+  // encabezado
+  d.rect(0,d.PH-90,d.PW,90,DARK);
+  d.text(M,d.PH-45,"Mi Plan · Informe",20,true,"#FBFBF8");
+  d.text(M,d.PH-68,`${fmtF(R.ini)}${R.ini!==R.fin?" al "+fmtF(R.fin):""} · ${R.dias} ${R.dias===1?"día":"días"} · generado el ${fmtF(hoy())}`,10,false,"#BFD8D5");
+  d.y=d.PH-120;
+  const fila=(a,b,col="#17201F",bold=false)=>{d.need(18);d.text(M,d.y,a,10,bold,bold?DARK:"#17201F");d.text(X2,d.y,b,10,bold,col,"right");d.y-=6;d.line(M,d.y,X2,d.y);d.y-=12};
+  const titulo=t=>{d.need(40);d.y-=8;d.text(M,d.y,t,13,true,DARK);d.y-=8;d.rect(M,d.y,40,2,"#E0A526");d.y-=16};
+  // resumen tarjetas
+  const box=(x,lab,val,col)=>{d.rect(x,d.y-46,W/3-8,52,"#F4F6F2");d.text(x+10,d.y-10,lab,9,false,MUT);d.text(x+10,d.y-32,val,15,true,col)};
+  box(M,"Entró",$p(R.tIng),OK);box(M+W/3+4,"Salió",$p(R.tSalio),DARK);box(M+2*W/3+8,"Balance",$p(R.neto),R.neto<0?RED:OK);
+  d.y-=70;
+  titulo("Resumen");
+  fila("Ingresos fijos recibidos",$p(R.tIngFijos));fila("Ingresos extra",$p(R.tExtras));
+  fila("Gastos fijos pagados",$p(R.tFij));fila("Gastos con débito y efectivo",$p(R.tCash));
+  fila("Pagos a tarjetas",$p(R.tPagos));fila("Ahorro neto (aportes − retiros)",$p(R.tAhorro));
+  fila("Compras con tarjeta de crédito (suman deuda)",$p(R.tCred),RED);
+  d.need(30);d.text(M,d.y,`Día a día: ${$p(R.diaDia)} gastados frente a ${$p(R.presDiaDia)} de presupuesto (${R.presDiaDia>0?Math.round(R.diaDia/R.presDiaDia*100):0}%).`,9,false,MUT);d.y-=18;
+  // categorias
+  const cats=Object.entries(R.porCat).sort((a,b)=>b[1].total-a[1].total);const tg=cats.reduce((s,x)=>s+x[1].total,0);
+  titulo("Gastos por categoría");
+  if(!cats.length){d.text(M,d.y,"No hay gastos en este rango.",10,false,MUT);d.y-=16}
+  for(const [k,v] of cats){d.need(30);const p=tg>0?v.total/tg:0;
+    d.text(M,d.y,`${k} (${v.n})`,10,true);d.text(X2,d.y,`${$p(v.total)} · ${(p*100).toFixed(0)}%`,10,false,"#17201F","right");d.y-=10;
+    d.rect(M,d.y,W,6,"#E6ECE9");d.rect(M,d.y,Math.max(1,W*p),6,TEAL);d.y-=8;
+    if(v.cred>0){d.text(M,d.y-6,`${$p(v.cred)} con crédito`,8,false,RED);d.y-=14}
+    d.y-=8}
+  // por dia
+  if(R.dias>1&&R.dias<=62){
+    titulo("Gastos por día");d.need(110);
+    const dd=[];const dt=parseD(R.ini);for(let i=0;i<R.dias;i++){const f=hoy(dt);dd.push([f,R.porDia[f]||0]);dt.setDate(dt.getDate()+1)}
+    const mx=Math.max(1,...dd.map(x=>x[1]));const H=80,bw=W/dd.length,base=d.y-H;
+    dd.forEach(([f,v],i)=>{if(v>0)d.rect(M+i*bw+bw*0.15,base,bw*0.7,v/mx*H,TEAL)});
+    d.line(M,base,X2,base,"#9AA7A4",0.8);
+    d.text(M,base-11,fmtF(R.ini).slice(0,5),8,false,MUT);d.text(X2,base-11,fmtF(R.fin).slice(0,5),8,false,MUT,"right");
+    d.text(M+W/2,base-11,`máx. ${$p(mx)} · promedio ${$p(tg/R.dias)}`,8,false,MUT,"left");
+    d.y=base-30;
+  }
+  // tarjetas
+  const tk=Object.keys(R.porTarj).concat(Object.keys(R.credTarj)).filter((v,i,a)=>a.indexOf(v)===i);
+  if(tk.length){titulo("Tarjetas de crédito");d.need(18);d.text(M,d.y,"Tarjeta",9,true,MUT);d.text(M+W*0.72,d.y,"Pagado",9,true,MUT,"right");d.text(X2,d.y,"Compras",9,true,MUT,"right");d.y-=14;
+    for(const k of tk){d.need(18);d.text(M,d.y,deuda(k)?.n||k,10);d.text(M+W*0.72,d.y,$p(R.porTarj[k]||0),10,false,"#17201F","right");d.text(X2,d.y,$p(R.credTarj[k]||0),10,false,R.credTarj[k]?RED:"#17201F","right");d.y-=6;d.line(M,d.y,X2,d.y);d.y-=12}}
+  // movimientos
+  titulo(`Movimientos (${R.mov.length})`);
+  const encab=()=>{d.text(M,d.y,"Fecha",9,true,MUT);d.text(M+62,d.y,"Tipo",9,true,MUT);d.text(M+170,d.y,"Detalle",9,true,MUT);d.text(X2,d.y,"Monto",9,true,MUT,"right");d.y-=14};
+  encab();
+  for(const x of R.mov){
+    if(d.y<M+40){d.page();encab()}
+    let det=x.d;while(anchoTxt(det,9)>W-170-90&&det.length>4)det=det.slice(0,-2);if(det!==x.d)det=det.slice(0,-1)+"…";
+    d.text(M,d.y,fmtF(x.f),9);d.text(M+62,d.y,x.t,9,false,x.s===0?RED:"#17201F");d.text(M+170,d.y,det,9,false,MUT);
+    d.text(X2,d.y,(x.s>0?"+":x.s<0?"-":"")+$p(x.m),9,true,x.s>0?OK:x.s===0?RED:"#17201F","right");d.y-=5;d.line(M,d.y,X2,d.y,"#E6ECE9",0.4);d.y-=11;
+  }
+  if(!R.mov.length){d.text(M,d.y,"Sin movimientos en este rango.",10,false,MUT);d.y-=16}
+  return d.build();
+}
+async function exportarPdf(){
+  const R=datosInforme(infIni,infFin);const bin=pdfInforme(R);
+  const nombre=`informe-mi-plan-${R.ini}${R.ini!==R.fin?"_a_"+R.fin:""}.pdf`;
+  if(ES_APK&&window.Android.guardarPdf){
+    const ok=window.Android.guardarPdf(nombre,btoa(bin));
+    toast(ok?"PDF guardado en Descargas ✓":"No se pudo guardar el PDF");return;
+  }
+  const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i)&255;
+  try{const dl=await window.claude?.use?.("downloads");if(dl){await dl.save({filename:nombre,data:bytes});toast("PDF descargado ✓");return}}catch(e){if(e&&e.code==="declined")return}
+  // último recurso: abrir en una pestaña nueva
+  try{const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.click();toast("Abriendo el PDF…")}catch(e){toast("No se pudo exportar el PDF aquí")}
+}
+let infVolver="inicio";
+
 /* ===================== Arranque ===================== */
 S=migrar(lsGet()||DEFAULT_STATE());
 if(!S.pagosNovAgregados){agregarPagosNov(S);lsSet(S)}

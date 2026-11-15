@@ -208,6 +208,28 @@ public class MainActivity extends Activity {
         });
     }
 
+    private Uri guardarEnDescargas(String nombre, String mime, byte[] datos) throws Exception {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre);
+            cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) return null;
+            OutputStream o = getContentResolver().openOutputStream(uri);
+            if (o == null) return null;
+            o.write(datos);
+            o.close();
+            return uri;
+        }
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir == null) return null;
+        FileOutputStream o = new FileOutputStream(new File(dir, nombre));
+        o.write(datos);
+        o.close();
+        return null;
+    }
+
     private static byte[] leerTodo(InputStream in) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
@@ -264,6 +286,47 @@ public class MainActivity extends Activity {
                     o.write(datos);
                     o.close();
                 }
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean guardarPdf(String nombre, String b64) {
+            try {
+                byte[] datos = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                Uri uri = guardarEnDescargas(nombre, "application/pdf", datos);
+                if (uri != null) {
+                    runOnUiThread(() -> {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(uri, "application/pdf");
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(i, "Abrir informe"));
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean compartirPdf(String nombre, String b64) {
+            try {
+                byte[] datos = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                Uri uri = guardarEnDescargas(nombre, "application/pdf", datos);
+                if (uri == null) return false;
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("application/pdf");
+                    i.putExtra(Intent.EXTRA_STREAM, uri);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, "Compartir informe"));
+                });
                 return true;
             } catch (Exception e) {
                 return false;
