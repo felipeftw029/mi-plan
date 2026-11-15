@@ -63,6 +63,8 @@ G
 cat > "$P/app/src/main/AndroidManifest.xml" <<'G'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="Mi Plan"
         android:icon="@mipmap/ic_launcher"
@@ -78,6 +80,12 @@ cat > "$P/app/src/main/AndroidManifest.xml" <<'G'
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".Recordatorio" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
 G
@@ -104,6 +112,11 @@ cat > "$P/app/src/main/res/drawable/ic_frente.xml" <<'G'
     <path android:fillColor="#e0a526" android:pathData="M58,60h12v5h-12z"/>
 </vector>
 G
+cat > "$P/app/src/main/res/drawable/ic_notif.xml" <<'G'
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,6h16a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-16a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2zM2,9h20v2h-20zM14,14h5v2h-5z"/>
+</vector>
+G
 cat > "$P/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'G'
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -127,6 +140,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.content.res.Configuration;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -180,6 +194,11 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (web != null) web.evaluateJavascript("window.render&&render()", null);
     }
 
     @Override
@@ -334,6 +353,29 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void programarNotificaciones(boolean on, int hora, int minuto, String plan, String porDefecto) {
+            Recordatorio.guardarYProgramar(MainActivity.this, on, hora, minuto, plan, porDefecto);
+        }
+
+        @JavascriptInterface
+        public boolean permisoNotificaciones() {
+            if (Build.VERSION.SDK_INT >= 33)
+                return checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+            return true;
+        }
+
+        @JavascriptInterface
+        public void pedirPermisoNotificaciones() {
+            if (Build.VERSION.SDK_INT >= 33)
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 9));
+        }
+
+        @JavascriptInterface
+        public void probarNotificacion(String titulo, String texto) {
+            Recordatorio.mostrar(MainActivity.this, titulo, texto);
+        }
+
+        @JavascriptInterface
         public boolean modoOscuroSistema() {
             int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             return m == Configuration.UI_MODE_NIGHT_YES;
@@ -376,6 +418,100 @@ public class MainActivity extends Activity {
                 startActivity(Intent.createChooser(i, "Guardar respaldo en…"));
             });
         }
+    }
+}
+G
+
+cat > "$PKG_DIR/Recordatorio.java" <<'G'
+package com.miplan.tarjetas;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Locale;
+
+public class Recordatorio extends BroadcastReceiver {
+    static final String CANAL = "recordatorios";
+    static final String PREFS = "notif";
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        String a = i.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(a) || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
+            programar(c);
+            return;
+        }
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!p.getBoolean("on", false)) return;
+        String hoy = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().getTime());
+        String titulo = "Mi Plan";
+        String texto = p.getString("def", "¿Ya anotaste tus gastos de hoy?");
+        try {
+            JSONObject plan = new JSONObject(p.getString("plan", "{}"));
+            JSONObject d = plan.optJSONObject(hoy);
+            if (d != null) {
+                titulo = d.optString("t", titulo);
+                texto = d.optString("x", texto);
+            }
+        } catch (Exception ignored) {
+        }
+        mostrar(c, titulo, texto);
+    }
+
+    static void mostrar(Context c, String titulo, String texto) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(CANAL, "Recordatorios diarios", NotificationManager.IMPORTANCE_DEFAULT);
+        nm.createNotificationChannel(ch);
+        Intent abrir = new Intent(c, MainActivity.class);
+        abrir.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = new Notification.Builder(c, CANAL)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(titulo)
+                .setContentText(texto)
+                .setStyle(new Notification.BigTextStyle().bigText(texto))
+                .setContentIntent(pi)
+                .setAutoCancel(true);
+        try {
+            nm.notify(1, b.build());
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    static void guardarYProgramar(Context c, boolean on, int h, int m, String plan, String def) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean("on", on).putInt("h", h).putInt("m", m)
+                .putString("plan", plan).putString("def", def).apply();
+        programar(c);
+    }
+
+    static void programar(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent i = new Intent(c, Recordatorio.class);
+        i.setAction("com.miplan.tarjetas.RECORDAR");
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        am.cancel(pi);
+        if (!p.getBoolean("on", false)) return;
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, p.getInt("h", 20));
+        cal.set(Calendar.MINUTE, p.getInt("m", 0));
+        cal.set(Calendar.SECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis()) cal.add(Calendar.DAY_OF_YEAR, 1);
+        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
     }
 }
 G
