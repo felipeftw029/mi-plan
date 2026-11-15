@@ -63,6 +63,8 @@ G
 cat > "$P/app/src/main/AndroidManifest.xml" <<'G'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
@@ -349,6 +351,60 @@ public class MainActivity extends Activity {
                 return true;
             } catch (Exception e) {
                 return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void http(final String id, final String metodo, final String url, final String headers, final String cuerpo) {
+            new Thread(() -> {
+                int code = 0;
+                String resp = "";
+                String etag = "";
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setRequestMethod(metodo);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(25000);
+                    c.setUseCaches(false);
+                    org.json.JSONObject h = new org.json.JSONObject(headers == null || headers.isEmpty() ? "{}" : headers);
+                    java.util.Iterator<String> it = h.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        c.setRequestProperty(k, h.getString(k));
+                    }
+                    if (cuerpo != null && !cuerpo.isEmpty()) {
+                        c.setDoOutput(true);
+                        OutputStream o = c.getOutputStream();
+                        o.write(cuerpo.getBytes(StandardCharsets.UTF_8));
+                        o.close();
+                    }
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) resp = new String(leerTodo(in), StandardCharsets.UTF_8);
+                    String e = c.getHeaderField("ETag");
+                    if (e != null) etag = e;
+                    c.disconnect();
+                } catch (Exception ex) {
+                    code = 0;
+                    resp = String.valueOf(ex.getMessage());
+                }
+                final String js = "window.__httpCb&&window.__httpCb(" + org.json.JSONObject.quote(id) + "," + code + ","
+                        + org.json.JSONObject.quote(etag) + "," + org.json.JSONObject.quote(resp) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void vibrar(String patron) {
+            try {
+                android.os.Vibrator v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                String[] p = patron.split(",");
+                long[] t = new long[p.length + 1];
+                t[0] = 0;
+                for (int i = 0; i < p.length; i++) t[i + 1] = Long.parseLong(p[i].trim());
+                v.vibrate(android.os.VibrationEffect.createWaveform(t, -1));
+            } catch (Exception ignored) {
             }
         }
 

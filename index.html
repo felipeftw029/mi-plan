@@ -45,7 +45,7 @@ nav button.on{color:var(--brand)}
 .bar.warn>i{background:var(--warn)}.bar.bad>i{background:var(--bad)}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--chip);font-size:12px;font-weight:600}
 .pill.ok{background:rgba(31,138,76,.14);color:var(--ok)}.pill.warn{background:rgba(196,106,18,.14);color:var(--warn)}.pill.bad{background:rgba(192,57,43,.14);color:var(--bad)}
-.hero{background:linear-gradient(135deg,#0f3d3e,#1d6b5f);color:#fff;border:0}
+.hero{background:linear-gradient(135deg,var(--h1,#0f3d3e),var(--h2,#1d6b5f));color:#fff;border:0}
 .hero .muted{color:rgba(255,255,255,.75)}
 .hero .bar{background:rgba(255,255,255,.2)}.hero .bar>i{background:var(--accent)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -88,6 +88,22 @@ th{color:var(--muted);font-weight:600;font-size:12px}
 .chips button.on{background:var(--brand2);border-color:var(--brand2);color:#fff}
 .huge{font-size:34px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .catrow{cursor:pointer}
+.celebra{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:30}
+.celmsg{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:31;background:var(--card);color:var(--ink);border:2px solid var(--accent);border-radius:20px;padding:18px 22px;min-width:240px;max-width:86vw;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25);animation:celin .35s cubic-bezier(.2,1.4,.4,1) both;transition:opacity .4s,transform .4s}
+.celmsg .t{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.celmsg .s{font-size:14px;color:var(--muted);margin-top:6px}
+.celmsg.grande{padding:24px 26px;border-width:3px}.celmsg.grande .t{font-size:26px}
+.celmsg.fuera{opacity:0;transform:translate(-50%,-60%)}
+@keyframes celin{from{opacity:0;transform:translate(-50%,-40%) scale(.8)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+body.compacta main{padding:8px 10px 90px}body.compacta .card{padding:10px 12px;margin-bottom:8px;border-radius:12px}
+body.compacta .btn{padding:9px 12px;margin-top:8px}body.compacta .tag{margin:10px 4px 4px}body.compacta .list>div{padding:6px 0}
+body.compacta .big{font-size:24px}body.compacta .chk{padding:6px 0}
+main a{color:var(--brand2);font-weight:600}
+:root[data-tema=oscuro] main a{color:var(--brand)}
+.paletas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.pal{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font:600 12px system-ui}
+.pal span{width:100%;height:30px;border-radius:8px;display:block}.pal i{position:absolute;right:12px;top:22px;width:14px;height:14px;border-radius:50%;border:2px solid #fff}
+.pal.on{border-color:var(--brand2);box-shadow:0 0 0 2px var(--brand2) inset}
 </style>
 </head>
 <body>
@@ -134,10 +150,10 @@ const DEFAULT_STATE = () => ({
   ],
   // saldo real conocido (de extracto); los pagos y compras posteriores se descuentan / suman
   saldos: [
-    {id:uid(), fecha:"2026-11-14", deuda:"one",   saldo:1137310, nota:"Extracto oct. menos pago de noviembre"},
-    {id:uid(), fecha:"2026-11-14", deuda:"oro",   saldo:6258562, nota:"Extracto oct. menos pago de noviembre"},
-    {id:uid(), fecha:"2026-11-14", deuda:"rappi", saldo:8399273, nota:"Extracto oct. menos pago de noviembre"},
-    {id:uid(), fecha:"2026-11-14", deuda:"davi",  saldo:6417412, nota:"Extracto oct. menos pago de noviembre"}
+    {id:"base-one", fecha:"2026-11-14", deuda:"one",   saldo:1137310, nota:"Extracto oct. menos pago de noviembre"},
+    {id:"base-oro", fecha:"2026-11-14", deuda:"oro",   saldo:6258562, nota:"Extracto oct. menos pago de noviembre"},
+    {id:"base-rappi", fecha:"2026-11-14", deuda:"rappi", saldo:8399273, nota:"Extracto oct. menos pago de noviembre"},
+    {id:"base-davi", fecha:"2026-11-14", deuda:"davi",  saldo:6417412, nota:"Extracto oct. menos pago de noviembre"}
   ],
   base: {fecha:"2026-08-05", total:23920308},
   pagos: [],     // {id, fecha, deuda, monto, nota}
@@ -188,9 +204,10 @@ function guardar(){
   saveTimer=setTimeout(subir,700);
   render();
   sincronizarNotificaciones();
+  programarSync();
 }
 async function subir(){
-  if(ES_APK){setSync("Guardado en este celular ✓");return}
+  if(ES_APK){if(!syncCfg().uid)setSync("Guardado en este aparato ✓");return}
   if(!dbRef){setSync("Guardado solo en este celular · haz respaldo seguido");return}
   if(saving){pendingSave=true;return}
   saving=true;setSync("Guardando…");
@@ -209,7 +226,7 @@ const PAGOS_NOV=[["one",294622],["rappi",599335],["davi",366119],["oro",1743958]
 function agregarPagosNov(o){
   if(o.pagosNovAgregados)return;
   o.pagos=o.pagos||[];
-  for(const [d,m] of PAGOS_NOV) o.pagos.push({id:uid(),ts:1,fecha:"2026-11-09",deuda:d,monto:m,nota:"Mínimo de noviembre (ya estaba descontado de la deuda)",previo:true});
+  for(const [d,m] of PAGOS_NOV) o.pagos.push({id:"nov-"+d,ts:1,fecha:"2026-11-09",deuda:d,monto:m,nota:"Mínimo de noviembre (ya estaba descontado de la deuda)",previo:true});
   o.pagosNovAgregados=true;
 }
 function migrar(o){
@@ -221,13 +238,17 @@ function migrar(o){
   delete oc.ingreso;
   o.config=Object.assign({},d.config,oc);
   agregarPagosNov(o);
+  // ids fijos para los datos base (necesario para sincronizar sin duplicar)
+  for(const x of (o.saldos||[])) if(/^Extracto oct/.test(x.nota||"")&&!String(x.id).startsWith("base-")) x.id="base-"+x.deuda;
+  const vistos={};o.pagos=(o.pagos||[]).filter(x=>{if(!x.previo)return true;x.id="nov-"+x.deuda;if(vistos[x.id])return false;vistos[x.id]=1;return true});
+  o.borrados=o.borrados||{};
   for(const g of (o.gastos||[])) if(g.cat==="Otro (fuera del presupuesto)") g.cat="Otro";
   for(const f of o.config.fijos){ if(f.dia==null){ if(f.n==="Arriendo")f.dia=5; else if(f.n==="Servicios")f.dia=15; } }
   return o;
 }
 
 async function conectar(){
-  if(ES_APK){setSync("Guardado en este celular ✓");return}
+  if(ES_APK){setSync(syncCfg().uid?"Sincronizando…":"Guardado en este aparato ✓");return}
   try{
     const c=window.claude;
     if(!c||!c.use){setSync("Guardado solo en este celular · haz respaldo seguido");return}
@@ -601,17 +622,19 @@ function guardarRegistro(){
   const v=id=>document.getElementById(id)?.value;
   const monto=num(v("r-monto"));if(monto<=0){toast("Escribe el monto");return}
   const fecha=v("r-fecha")||hoy(), nota=v("r-nota")||"", ts=Date.now();
+  let celeb=null;
   if(regTipo==="gasto"){
-    const g={id:uid(),ts,fecha,cat:v("r-cat"),monto,medio:regMedio,nota};if(regMedio==="credito")g.deuda=v("r-deuda");
+    const g={id:uid(),ts,fecha,cat:v("r-cat"),monto,medio:regMedio,nota};if(cel().gastos)celeb=()=>celebrar("suave");if(regMedio==="credito")g.deuda=v("r-deuda");
     S.gastos.push(g);toast(regMedio==="credito"?"Guardado. La racha vuelve a empezar; mañana es otro día.":"Gasto guardado ✓");regMedio="debito";
   } else if(regTipo==="ingreso"){
     S.extras.push({id:uid(),ts,fecha,concepto:(v("r-concepto")||"Ingreso extra").trim(),monto});toast("Ingreso guardado ✓");
   } else if(regTipo==="ahorro"){
-    S.ahorro.push({id:uid(),ts,fecha,monto:regAh==="retiro"?-monto:monto,nota});toast(regAh==="retiro"?"Retiro anotado":"¡Aporte al fondo guardado! ✓");
+    S.ahorro.push({id:uid(),ts,fecha,monto:regAh==="retiro"?-monto:monto,nota});if(regAh!=="retiro"&&cel().ahorro)celeb=()=>celebrar("normal","¡Ahorro guardado!","Tu fondo de emergencia: "+$$(fondoSaldo()));toast(regAh==="retiro"?"Retiro anotado":"¡Aporte al fondo guardado! ✓");
   } else {
-    S.pagos.push({id:uid(),ts,fecha,deuda:v("r-deuda"),monto,nota});toast("Pago guardado ✓");
+    const dd=v("r-deuda"),antes=saldoActual(dd);S.pagos.push({id:uid(),ts,fecha,deuda:dd,monto,nota});celeb=()=>celebrarPago(dd,antes);
   }
   cerrarModal();guardar();
+  if(celeb)setTimeout(celeb,60);
 }
 
 let semOffset=0;
@@ -742,8 +765,10 @@ const MENU=[
   ]},
   {grupo:"La app",items:[
     {id:"notif",ic:"🔔",t:"Notificaciones",d:()=>{const N=notifCfg();return N.on?"Activadas · "+N.hora:"Apagadas"}},
-    {id:"apariencia",ic:"🌗",t:"Apariencia",d:()=>({auto:"Automático",claro:"Claro",oscuro:"Oscuro"})[ui().tema]},
+    {id:"apariencia",ic:"🎨",t:"Apariencia",d:()=>{const A=apar();return (PALETAS[A.color]||PALETAS.verde).n+" · letra "+((TAMANOS.find(t=>t[0]===A.letra)||TAMANOS[1])[1]).toLowerCase()+" · "+({auto:"tema automático",claro:"claro",oscuro:"oscuro"})[ui().tema]}},
+    {id:"celebra",ic:"🎉",t:"Sonidos y celebraciones",d:()=>{const C=cel();return C.sonido?"Sonido: "+(SONIDOS[C.estilo]||SONIDOS.campana).n:"Sin sonido"}},
     {id:"secciones",ic:"🧩",t:"Qué secciones mostrar",d:()=>"Pestañas y tarjetas de Inicio"},
+    {id:"sync",ic:"☁️",t:"Sincronizar celular y tablet",d:()=>{const c=syncCfg();return c.uid?"Activa · "+(c.email||""):"Usar la app en varios aparatos"}},
     {id:"respaldo",ic:"💾",t:"Respaldo de tus datos",d:()=>`Último: ${S.ultimoRespaldo||"nunca"}`},
     {id:"guia",ic:"📘",t:"Cómo usar la app",d:()=>"Qué anotar cada día, semana y mes"},
     {id:"consejos",ic:"💡",t:"Consejos",d:()=>"Para pagar y mantener el equilibrio"},
@@ -762,6 +787,7 @@ function aplicarTema(){
   try{sis=(window.Android&&window.Android.modoOscuroSistema)?!!window.Android.modoOscuroSistema():(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)}catch(e){}
   const oscuro=t==="oscuro"||(t==="auto"&&sis);
   document.documentElement.dataset.tema=oscuro?"oscuro":"claro";
+  try{aplicarApariencia()}catch(e){}
   try{if(window.Android&&window.Android.colorBarras)window.Android.colorBarras(oscuro?"#0f1514":"#ffffff",oscuro)}catch(e){}
 }
 function sw(on,act,attrs,label,desc){return `<div class="chk sw ${on?"on":""}" data-act="${act}" ${attrs}><span class="lbl">${label}${desc?`<div class="small muted">${desc}</div>`:""}</span><span class="toggle"><i></i></span></div>`}
@@ -789,10 +815,9 @@ function subAjuste(id){
       <button class="btn" data-act="save-cfg">Guardar</button></div>`;
     case "tarjetas": return subDeudas();
     case "notif": return subNotif();
-    case "apariencia": {
-      const t=ui().tema;
-      return `<div class="card"><h2>Apariencia</h2><div class="seg">${[["auto","Automático"],["claro","Claro"],["oscuro","Oscuro"]].map(([k,l])=>`<button data-act="tema" data-t="${k}" class="${t===k?"on":""}">${l}</button>`).join("")}</div><p class="small muted" style="margin:8px 0 0">"Automático" sigue el modo de tu celular.</p></div>`;
-    }
+    case "sync": return subSync();
+    case "apariencia": return subApariencia();
+    case "celebra": return subCelebra();
     case "secciones": {
       const u=ui();
       let h=`<div class="card"><h2>Pestañas de abajo</h2><p class="small muted" style="margin:0 0 4px">Inicio y Ajustes siempre se muestran.</p>`;
@@ -850,6 +875,7 @@ function lista(k){
 /* ===================== Acciones ===================== */
 function abrirModal(html){document.getElementById("sheet").innerHTML=html;document.getElementById("modal").classList.add("show")}
 function cerrarModal(){document.getElementById("modal").classList.remove("show")}
+document.addEventListener("change",e=>{if(e.target&&e.target.id==="ce-vol"){cel().volumen=Number(e.target.value);guardar();sonar("normal")}});
 document.addEventListener("input",e=>{if(e.target.closest&&e.target.closest("#ndform"))previewDeuda();if(e.target.matches("[data-ps]")){let t=0;document.querySelectorAll('[data-ps="v"]').forEach(i=>t+=num(i.value));const el=document.getElementById("ps-total");if(el)el.textContent=$$(t)+" por semana · "+$$(t*S.config.semanas)+" al mes"}});
 document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="modal"){if(psBackup){S.config.semanales=psBackup;psBackup=null}cerrarModal()}});
 
@@ -872,6 +898,22 @@ document.addEventListener("click",async e=>{
     case "nd-guardar":{const d=leerFormDeuda();if(!d.n)return toast("Ponle un nombre");if(d.inicial<=0)return toast("Escribe el saldo o el monto");if(d.tasa<0||d.tasa>0.1)return toast("Revisa la tasa: parece muy alta para mensual");if(d.tipo==="prestamo"&&!d.cuota)return toast("Escribe el plazo o la cuota");agregarDeuda(d);cerrarModal();guardar();toast(d.desde?"Deuda agregada desde "+mesNombre(+d.desde.slice(0,4),+d.desde.slice(5)):"Deuda agregada ✓");break}
     case "nd-eliminar":{const d=deuda(a.dataset.id);if(!d)break;abrirModal(`<h2>¿Eliminar ${esc(d.n)}?</h2><p class="small muted">Sale del plan. Los pagos que ya anotaste se quedan en el historial y en los informes.</p><button class="btn danger" data-act="nd-eliminar-ok" data-id="${d.id}">Sí, eliminar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break}
     case "nd-eliminar-ok": eliminarDeuda(a.dataset.id);cerrarModal();guardar();toast("Deuda eliminada");break;
+    case "sy-cfg":{const t=val("sy-cfg");const cf=leerConfigFirebase(t);if(!cf.apiKey)return toast("No encontré el apiKey en lo que pegaste");if(!cf.dbUrl)return toast("Falta databaseURL: crea primero la Realtime Database (paso 3) y vuelve a copiar la configuración");const c=syncCfg();c.apiKey=cf.apiKey;c.dbUrl=cf.dbUrl;syncSet(c);toast("Configuración guardada ✓");render();break}
+    case "sy-crear": syncLogin(true);break;
+    case "sy-entrar": syncLogin(false);break;
+    case "sy-ahora": sincronizar();break;
+    case "sy-salir":{const c=syncCfg();syncSet({apiKey:c.apiKey,dbUrl:c.dbUrl,email:c.email});setSync("Guardado en este aparato ✓");toast("Sesión cerrada en este aparato. Tus datos siguen aquí.");render();break}
+    case "sy-reset-cfg":{syncSet({});render();break}
+    case "ce-tg":{const C=cel();C[a.dataset.k]=!C[a.dataset.k];guardar();if(a.dataset.k==="sonido"&&C.sonido)sonar("normal");break}
+    case "ce-estilo":{cel().estilo=a.dataset.k;guardar();sonar("normal");break}
+    case "ce-probar":{const vv=document.getElementById("ce-vol");if(vv)cel().volumen=Number(vv.value);guardar();celebrar("normal","¡Así suena!","Cada pago a una deuda se celebra así");break}
+    case "ce-anim":{cel().anim=a.dataset.k;guardar();if(a.dataset.k!=="ninguna")lanzarAnim("normal");break}
+    case "ce-demo": celebrar("grande","¡Cerraste One Rewards!","Así se celebra cuando una deuda queda en cero");break;
+    case "ap-color":{apar().color=a.dataset.k;guardar();break}
+    case "ap-letra":{apar().letra=a.dataset.k;guardar();break}
+    case "ap-dens":{apar().densidad=a.dataset.k;guardar();break}
+    case "ap-nombre":{apar().nombre=(val("ap-nombre")||"").trim().slice(0,24);guardar();toast("Guardado ✓");break}
+    case "ap-tab":{apar().inicioTab=a.dataset.k;guardar();toast("Listo");break}
     case "nt-tg":{const N=notifCfg();const k=a.dataset.k;N[k]=!N[k];if(k==="on"&&N.on&&window.Android?.permisoNotificaciones&&!window.Android.permisoNotificaciones())window.Android.pedirPermisoNotificaciones();guardar();if(k==="on")toast(N.on?"Recordatorios activados a las "+N.hora:"Recordatorios apagados");break}
     case "nt-hora":{const N=notifCfg();const v=val("nt-hora");if(v){N.hora=v;guardar();toast("Te recordaré a las "+v)}break}
     case "nt-permiso": window.Android?.pedirPermisoNotificaciones?.();break;
@@ -895,7 +937,7 @@ document.addEventListener("click",async e=>{
     case "ir-tab": tab=a.dataset.t;window.scrollTo(0,0);render();break;
     case "q-cat": qCat=a.dataset.c;document.querySelectorAll("#q-cats button").forEach(b=>b.classList.toggle("on",b.dataset.c===qCat));break;
     case "q-medio": qMedio=a.dataset.m;document.querySelectorAll("#q-medio button").forEach(b=>b.classList.toggle("on",b.dataset.m===qMedio));document.getElementById("q-deuda-box").style.display=qMedio==="credito"?"block":"none";break;
-    case "q-guardar":{const m=num(val("q-monto"));if(m<=0)return toast("Escribe cuánto gastaste");const g={id:uid(),ts:Date.now(),fecha:hoy(),cat:qCat,monto:m,medio:qMedio,nota:val("q-nota")||""};if(qMedio==="credito")g.deuda=val("q-deuda");S.gastos.push(g);const fueCred=qMedio==="credito";qMedio="debito";guardar();const W=semanaInfo(0);toast(fueCred?"Guardado. La racha vuelve a empezar.":"Listo. Te quedan "+$$(W.queda)+" esta semana");break}
+    case "q-guardar":{const m=num(val("q-monto"));if(m<=0)return toast("Escribe cuánto gastaste");if(cel().gastos)setTimeout(()=>celebrar("suave"),60);const g={id:uid(),ts:Date.now(),fecha:hoy(),cat:qCat,monto:m,medio:qMedio,nota:val("q-nota")||""};if(qMedio==="credito")g.deuda=val("q-deuda");S.gastos.push(g);const fueCred=qMedio==="credito";qMedio="debito";guardar();const W=semanaInfo(0);toast(fueCred?"Guardado. La racha vuelve a empezar.":"Listo. Te quedan "+$$(W.queda)+" esta semana");break}
     case "editar-semanal": psBackup=JSON.parse(JSON.stringify(S.config.semanales));abrirModal(editorSemanal());break;
     case "ps-add": leerEditorSemanal();S.config.semanales.push({n:"Nueva categoría",v:0});document.getElementById("sheet").innerHTML=editorSemanal();break;
     case "ps-del": leerEditorSemanal();S.config.semanales.splice(+a.dataset.i,1);document.getElementById("sheet").innerHTML=editorSemanal();break;
@@ -904,8 +946,8 @@ document.addEventListener("click",async e=>{
     case "mes": mesOffset+=Number(a.dataset.d);render();break;
     case "toggle-ing":{const mk=a.dataset.mk,n=a.dataset.n;S.ingresosRecibidos[mk]=S.ingresosRecibidos[mk]||{};S.ingresosRecibidos[mk][n]=!S.ingresosRecibidos[mk][n];guardar();break}
     case "toggle-fijo":{const mk=a.dataset.mk,n=a.dataset.n;S.fijosPagados[mk]=S.fijosPagados[mk]||{};S.fijosPagados[mk][n]=!S.fijosPagados[mk][n];guardar();break}
-    case "del-extra": S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
-    case "del-ahorro": S.ahorro=S.ahorro.filter(x=>x.id!==a.dataset.id);guardar();toast("Movimiento borrado");break;
+    case "del-extra": marcarBorrado(a.dataset.id);S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
+    case "del-ahorro": marcarBorrado(a.dataset.id);S.ahorro=S.ahorro.filter(x=>x.id!==a.dataset.id);guardar();toast("Movimiento borrado");break;
     case "abrir-registro": abrirRegistro(a.dataset.tipo);break;
     case "reg-tipo": regTipo=a.dataset.t;refrescarRegistro();break;
     case "reg-medio": regMedio=a.dataset.m;refrescarRegistro();break;
@@ -915,15 +957,15 @@ document.addEventListener("click",async e=>{
     case "ir-presupuesto": tab="mas";ajuste="presupuesto";render();window.scrollTo(0,0);break;
     case "ir-respaldo": e.preventDefault();tab="mas";ajuste="respaldo";render();window.scrollTo(0,0);break;
     case "pago-rapido": tab="pagos";render();document.getElementById("p-deuda").value=a.dataset.deuda;document.getElementById("p-monto").value=a.dataset.monto;document.getElementById("p-monto").focus();break;
-    case "add-pago":{const m=num(val("p-monto"));if(m<=0)return toast("Escribe el monto");S.pagos.push({id:uid(),ts:Date.now(),fecha:val("p-fecha")||hoy(),deuda:val("p-deuda"),monto:m,nota:val("p-nota")||""});guardar();toast("Pago guardado ✓");break}
-    case "del-pago": S.pagos=S.pagos.filter(p=>p.id!==a.dataset.id);guardar();toast("Pago borrado");break;
+    case "add-pago":{const m=num(val("p-monto"));if(m<=0)return toast("Escribe el monto");const _dd=val("p-deuda"),_antes=saldoActual(_dd);setTimeout(()=>celebrarPago(_dd,_antes),60);S.pagos.push({id:uid(),ts:Date.now(),fecha:val("p-fecha")||hoy(),deuda:val("p-deuda"),monto:m,nota:val("p-nota")||""});guardar();toast("Pago guardado ✓");break}
+    case "del-pago": marcarBorrado(a.dataset.id);S.pagos=S.pagos.filter(p=>p.id!==a.dataset.id);guardar();toast("Pago borrado");break;
     case "add-saldo":{const m=num(val("s-saldo"));if(!val("s-saldo"))return toast("Escribe el saldo");S.saldos.push({id:uid(),ts:Date.now(),fecha:hoy(),deuda:val("s-deuda"),saldo:m,nota:"Actualizado desde extracto"});
       guardar();toast("Saldo actualizado ✓");break}
     case "sem": semOffset=Math.min(0,semOffset+Number(a.dataset.d));render();break;
     case "add-gasto":{const m=num(val("g-monto"));if(m<=0)return toast("Escribe el monto");const g={id:uid(),ts:Date.now(),fecha:val("g-fecha")||hoy(),cat:val("g-cat"),monto:m,medio,nota:val("g-nota")||""};if(medio==="credito")g.deuda=val("g-deuda");S.gastos.push(g);medio="debito";guardar();toast(g.medio==="credito"?"Guardado. La racha vuelve a empezar; mañana es otro día.":"Gasto guardado ✓");break}
-    case "del-gasto": S.gastos=S.gastos.filter(g=>g.id!==a.dataset.id);guardar();toast("Gasto borrado");break;
+    case "del-gasto": marcarBorrado(a.dataset.id);S.gastos=S.gastos.filter(g=>g.id!==a.dataset.id);guardar();toast("Gasto borrado");break;
     case "add-espera":{const it=(val("e-item")||"").trim();if(!it)return toast("¿Qué quieres comprar?");S.espera.push({id:uid(),creado:Date.now(),item:it,precio:num(val("e-precio")),estado:"esperando"});guardar();toast("En espera. Vuelve en 48 horas.");break}
-    case "descartar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="descartado";x.cerrado=hoy()}guardar();toast("¡Bien! "+$$(x?.precio)+" que no salen de tu bolsillo.");break}
+    case "descartar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="descartado";x.cerrado=hoy()}guardar();if(cel().espera&&x){celebrar("normal","¡Decisión ganadora!",$$(x.precio)+" que siguen en tu bolsillo");break}toast("¡Bien! "+$$(x?.precio)+" que no salen de tu bolsillo.");break}
     case "comprar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="comprado";x.cerrado=hoy();S.gastos.push({id:uid(),ts:Date.now(),fecha:hoy(),cat:"Otro",monto:x.precio,medio:"debito",nota:x.item})}guardar();toast("Anotado como gasto con débito");break}
     case "exportar":{
       const txt=JSON.stringify(S,null,1);const nombre="respaldo-plan-tarjetas-"+hoy()+".json";
@@ -950,7 +992,7 @@ document.addEventListener("click",async e=>{
     case "del-item":{const k=a.dataset.l;guardarListaSilencioso(k);S.config[k].splice(+a.dataset.i,1);guardar();break}
     case "save-deudas":{document.querySelectorAll("[data-dd]").forEach(inp=>{const d=deuda(inp.dataset.dd);if(!d)return;const k=inp.dataset.k;d[k]=k==="n"?(inp.value.trim()||d.n):k==="tasa"?num(inp.value)/100:num(inp.value)});guardar();toast("Tarjetas guardadas ✓");break}
     case "reset": abrirModal(`<h2>¿Seguro?</h2><p class="small muted">Se borra todo lo que has anotado y la app vuelve a los saldos de noviembre de 2026.</p><button class="btn danger" data-act="confirm-reset">Sí, borrar todo</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break;
-    case "confirm-reset": S=DEFAULT_STATE();agregarPagosNov(S);cerrarModal();guardar();toast("Listo, empezamos de nuevo");break;
+    case "confirm-reset":{const bo=Object.assign({},S.borrados||{});for(const k of LISTAS)for(const x of (S[k]||[]))if(x&&x.id&&!/^(base-|nov-|one$|oro$|rappi$|davi$)/.test(x.id))bo[x.id]=Date.now();S=migrar(DEFAULT_STATE());S.borrados=bo;}cerrarModal();guardar();toast("Listo, empezamos de nuevo");break;
   }
 });
 let restaurarPend=null, c=null;
@@ -1238,6 +1280,7 @@ function eliminarDeuda(id){
   const d=deuda(id);if(!d)return;
   for(const p of S.pagos)if(p.deuda===id)p.dn=d.n;
   for(const g of S.gastos)if(g.deuda===id)g.dn=d.n;
+  marcarBorrado(id);for(const x of S.saldos)if(x.deuda===id)marcarBorrado(x.id);
   S.deudas=S.deudas.filter(x=>x.id!==id);
   S.saldos=S.saldos.filter(x=>x.deuda!==id);
 }
@@ -1325,13 +1368,275 @@ function subNotif(){
   return h;
 }
 
+/* ===================== Sincronización (Firebase, solo APK) ===================== */
+const SYNC_KEY="planSync.v1";
+const LISTAS=["gastos","pagos","extras","ahorro","espera","saldos","deudas"];
+function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY)||"{}")}catch(e){return {}}}
+function syncSet(o){try{localStorage.setItem(SYNC_KEY,JSON.stringify(o))}catch(e){}}
+function puedeSync(){return ES_APK&&!!window.Android.http}
+function marcarBorrado(id){S.borrados=S.borrados||{};S.borrados[id]=Date.now()}
+/* --- HTTP por el puente de Android (sin CORS) --- */
+const _httpPend={};let _httpN=0;
+window.__httpCb=function(id,code,etag,body){const p=_httpPend[id];if(!p)return;delete _httpPend[id];p({code,etag,body})};
+function httpReq(metodo,url,headers,cuerpo){
+  return new Promise(res=>{const id="h"+(++_httpN);_httpPend[id]=res;
+    try{window.Android.http(id,metodo,url,JSON.stringify(headers||{}),cuerpo||"")}catch(e){delete _httpPend[id];res({code:0,etag:"",body:String(e)})}
+    setTimeout(()=>{if(_httpPend[id]){delete _httpPend[id];res({code:0,etag:"",body:"timeout"})}},40000)});
+}
+/* --- configuración pegada desde Firebase --- */
+function leerConfigFirebase(txt){
+  const g=k=>{const m=String(txt).match(new RegExp(k+'\\s*["\']?\\s*:\\s*["\']([^"\']+)["\']'));return m?m[1].trim():""};
+  let apiKey=g("apiKey"),dbUrl=g("databaseURL");
+  if(dbUrl)dbUrl=dbUrl.replace(/\/+$/,"");
+  return {apiKey,dbUrl};
+}
+/* --- autenticación (REST de Firebase Auth) --- */
+async function authPost(path,body){
+  const c=syncCfg();
+  const r=await httpReq("POST",`https://identitytoolkit.googleapis.com/v1/accounts:${path}?key=${encodeURIComponent(c.apiKey)}`,{"Content-Type":"application/json"},JSON.stringify(body));
+  let j={};try{j=JSON.parse(r.body||"{}")}catch(e){}
+  if(r.code!==200){const msg=(j.error&&j.error.message)||(r.code===0?"SIN_CONEXION":"ERROR");throw new Error(msg)}
+  return j;
+}
+function guardarSesion(j){const c=syncCfg();c.email=j.email||c.email;c.uid=j.localId||j.user_id||c.uid;c.idToken=j.idToken||j.id_token;c.refresh=j.refreshToken||j.refresh_token||c.refresh;c.exp=Date.now()+(Number(j.expiresIn||j.expires_in||3600)-120)*1000;syncSet(c)}
+async function token(){
+  const c=syncCfg();if(!c.refresh)throw new Error("SIN_SESION");
+  if(c.idToken&&c.exp>Date.now())return c.idToken;
+  const r=await httpReq("POST",`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(c.apiKey)}`,{"Content-Type":"application/x-www-form-urlencoded"},"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refresh));
+  let j={};try{j=JSON.parse(r.body||"{}")}catch(e){}
+  if(r.code!==200)throw new Error(r.code===0?"SIN_CONEXION":((j.error&&j.error.message)||"TOKEN"));
+  guardarSesion(j);return syncCfg().idToken;
+}
+const ERRORES_FB={EMAIL_EXISTS:"Ese correo ya tiene cuenta: usa “Entrar”.",EMAIL_NOT_FOUND:"No hay cuenta con ese correo: usa “Crear cuenta” en el primer aparato.",INVALID_PASSWORD:"Contraseña incorrecta.",INVALID_LOGIN_CREDENTIALS:"Correo o contraseña incorrectos.",WEAK_PASSWORD:"La contraseña debe tener al menos 6 caracteres.",INVALID_EMAIL:"Ese correo no es válido.",SIN_CONEXION:"No hay conexión a internet.",OPERATION_NOT_ALLOWED:"En Firebase falta habilitar “Correo electrónico/contraseña” (paso 2 de la guía).",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiados intentos. Espera unos minutos."};
+function msgError(e){const m=String(e&&e.message||e);for(const k in ERRORES_FB)if(m.indexOf(k)===0)return ERRORES_FB[k];if(m.indexOf("API key")>=0||m.indexOf("API_KEY")>=0)return "La configuración pegada no es válida (apiKey).";return "Error: "+m}
+/* --- compresión --- */
+async function comprimir(txt){
+  try{if(window.CompressionStream){const s=new Blob([txt]).stream().pipeThrough(new CompressionStream("gzip"));const b=new Uint8Array(await new Response(s).arrayBuffer());let bin="";for(let i=0;i<b.length;i+=8192)bin+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return {z:1,d:btoa(bin)}}}catch(e){}
+  return {z:0,d:txt};
+}
+async function descomprimir(o){
+  if(!o.z)return o.d;
+  const bin=atob(o.d);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
+  const s=new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"));return await new Response(s).text();
+}
+/* --- mezcla sin pisar --- */
+function datosPropios(st){return (st.gastos||[]).length+(st.extras||[]).length+(st.ahorro||[]).length+(st.espera||[]).length+(st.pagos||[]).filter(p=>!p.previo).length+(st.deudas||[]).filter(d=>d.agregada).length}
+function mezclar(a,b){
+  const nuevo=(a.actualizado||0)>=(b.actualizado||0)?a:b, viejo=nuevo===a?b:a;
+  const r=JSON.parse(JSON.stringify(nuevo));
+  const borr=Object.assign({},viejo.borrados||{},nuevo.borrados||{});r.borrados=borr;
+  for(const k of LISTAS){
+    const m=new Map();
+    for(const x of (viejo[k]||[]))if(x&&x.id)m.set(x.id,x);
+    for(const x of (nuevo[k]||[]))if(x&&x.id)m.set(x.id,x);
+    r[k]=[...m.values()].filter(x=>!borr[x.id]);
+    if(k!=="deudas")r[k].sort((x,y)=>(x.ts||0)-(y.ts||0));
+  }
+  // marcas de meses: unir meses que solo estén en el más viejo
+  for(const k of ["fijosPagados","ingresosRecibidos"]){r[k]=Object.assign({},viejo[k]||{},nuevo[k]||{})}
+  r.ultimoRespaldo=[a.ultimoRespaldo,b.ultimoRespaldo].filter(Boolean).sort().pop()||null;
+  r.actualizado=Math.max(a.actualizado||0,b.actualizado||0);
+  return r;
+}
+/* --- ciclo de sincronización --- */
+let _syncCorriendo=false,_syncOtra=false,_syncT=null,_syncEstado="";
+function estadoSync(t){_syncEstado=t;if(syncCfg().uid)setSync(t)}
+function programarSync(ms=2500){if(!puedeSync()||!syncCfg().uid)return;clearTimeout(_syncT);_syncT=setTimeout(sincronizar,ms)}
+async function sincronizar(){
+  const c=syncCfg();if(!puedeSync()||!c.uid||!c.dbUrl)return;
+  if(_syncCorriendo){_syncOtra=true;return}
+  _syncCorriendo=true;estadoSync("Sincronizando…");
+  try{
+    for(let intento=0;intento<4;intento++){
+      const tk=await token();
+      const url=`${c.dbUrl}/usuarios/${c.uid}.json?auth=${encodeURIComponent(tk)}`;
+      const g=await httpReq("GET",url,{"X-Firebase-ETag":"true"});
+      if(g.code===0)throw new Error("SIN_CONEXION");
+      if(g.code===401||g.code===403)throw new Error("PERMISO");
+      if(g.code!==200)throw new Error("HTTP "+g.code);
+      let remoto=null;const nodo=JSON.parse(g.body||"null");
+      if(nodo&&nodo.d){try{remoto=migrar(JSON.parse(await descomprimir(nodo)))}catch(e){remoto=null}}
+      let local=S, res;
+      if(!remoto)res=local;
+      else if(!syncCfg().yaSincronizo&&datosPropios(local)===0)res=remoto; // aparato nuevo: toma lo de la nube
+      else res=mezclar(local,remoto);
+      const txtRes=JSON.stringify(res), txtRem=remoto?JSON.stringify(remoto):"";
+      if(txtRes!==txtRem){
+        const z=await comprimir(txtRes);
+        const p=await httpReq("PUT",url,{"Content-Type":"application/json","if-match":g.etag||"null_etag"},JSON.stringify({v:1,z:z.z,d:z.d,actualizado:res.actualizado,de:navigator.userAgent.slice(0,60)}));
+        if(p.code===412)continue; // otro aparato escribió justo ahora: repetir
+        if(p.code===0)throw new Error("SIN_CONEXION");
+        if(p.code!==200)throw new Error(p.code===401||p.code===403?"PERMISO":"HTTP "+p.code);
+      }
+      // aplicar localmente si cambió algo
+      if(JSON.stringify(S)!==txtRes){S=migrar(JSON.parse(txtRes));lsSet(S);render();sincronizarNotificaciones()}
+      const c2=syncCfg();c2.yaSincronizo=true;c2.ultima=Date.now();syncSet(c2);
+      const h=new Date();estadoSync("Sincronizado ✓ "+pad(h.getHours())+":"+pad(h.getMinutes()));
+      break;
+    }
+  }catch(e){
+    const m=String(e.message||e);
+    estadoSync(m==="SIN_CONEXION"?"Sin conexión: se sincroniza cuando vuelva":m==="PERMISO"?"Firebase rechazó el acceso: revisa las reglas (paso 3)":m==="SIN_SESION"?"Guardado en este aparato":"No se pudo sincronizar ("+m+")");
+  }
+  _syncCorriendo=false;
+  if(_syncOtra){_syncOtra=false;programarSync(500)}
+  if(tab==="mas"&&ajuste==="sync")render();
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")programarSync(300)});
+setInterval(()=>{if(document.visibilityState==="visible")programarSync(0)},120000);
+/* --- pantalla de ajustes --- */
+function subSync(){
+  if(!puedeSync())return `<div class="card"><h2>Sincronización</h2><p class="small muted" style="margin:0">La sincronización entre celular y tablet funciona en la app instalada (APK). Actualízala con la última versión desde GitHub.</p></div>`;
+  const c=syncCfg();
+  if(!c.apiKey||!c.dbUrl)return `<div class="card"><h2>Conectar con Firebase</h2>
+    <p class="small muted" style="margin:0">Sigue la guía que te di (crear el proyecto, activar correo y contraseña, crear la base de datos y sus reglas). Al final Firebase te muestra un bloque que empieza con <b>const firebaseConfig = {</b>. Cópialo completo y pégalo aquí.</p>
+    <textarea id="sy-cfg" rows="8" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, databaseURL: &quot;https://…firebasedatabase.app&quot;, … };"></textarea>
+    <button class="btn" data-act="sy-cfg">Guardar configuración</button></div>`;
+  if(!c.uid)return `<div class="card"><h2>Tu cuenta de sincronización</h2>
+    <p class="small muted" style="margin:0">Usa el mismo correo y contraseña en el celular y en la tablet. En el <b>primer</b> aparato toca “Crear cuenta”; en el segundo, “Entrar”.</p>
+    <label>Correo</label><input id="sy-email" type="email" autocomplete="email" value="${esc(c.email||"")}">
+    <label>Contraseña (mínimo 6 caracteres)</label><input id="sy-pass" type="password" autocomplete="current-password">
+    <div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="sy-crear">Crear cuenta</button><button class="btn" style="margin:0" data-act="sy-entrar">Entrar</button></div>
+    <div id="sy-msg" class="small" style="margin-top:8px;color:var(--bad)"></div>
+    <button class="btn sec" data-act="sy-reset-cfg">Cambiar la configuración de Firebase</button></div>`;
+  const ult=c.ultima?new Date(c.ultima):null;
+  return `<div class="card"><h2>Sincronización activa ✓</h2>
+    <p class="small" style="margin:0">Cuenta: <b>${esc(c.email||"")}</b></p>
+    <p class="small muted" style="margin:4px 0 0">${esc(_syncEstado||"")}${ult?` · última: ${fmtF(hoy(ult))} ${pad(ult.getHours())}:${pad(ult.getMinutes())}`:""}</p>
+    <p class="small muted" style="margin:8px 0 0">Lo que anotes aquí aparece en tus otros aparatos en segundos (o cuando vuelva el internet). Si anotas en los dos sin conexión, se mezclan sin perder nada.</p>
+    <button class="btn" data-act="sy-ahora">Sincronizar ahora</button>
+    <button class="btn sec" data-act="sy-salir">Cerrar sesión en este aparato</button></div>`;
+}
+async function syncLogin(crear){
+  const email=(document.getElementById("sy-email")?.value||"").trim(),pass=document.getElementById("sy-pass")?.value||"";
+  const msg=document.getElementById("sy-msg");if(msg)msg.textContent="Conectando…";
+  try{const j=await authPost(crear?"signUp":"signInWithPassword",{email,password:pass,returnSecureToken:true});
+    guardarSesion(j);const c=syncCfg();c.yaSincronizo=false;syncSet(c);
+    toast(crear?"Cuenta creada ✓ Subiendo tus datos…":"Sesión iniciada ✓ Trayendo tus datos…");render();await sincronizar();
+  }catch(e){if(msg)msg.textContent=msgError(e)}
+}
+
+/* ===================== Personalización ===================== */
+const PALETAS={
+  verde:{n:"Verde azulado",b:"#0f3d3e",b2:"#1d6b5f",ac:"#e0a526",bd:"#7fd1bf",b2d:"#2f8f7d"},
+  azul:{n:"Azul",b:"#14325c",b2:"#2563a8",ac:"#f2a33a",bd:"#8fb8ef",b2d:"#3b78c4"},
+  morado:{n:"Morado",b:"#3b1f5c",b2:"#6b3fa0",ac:"#f0b429",bd:"#c3a6ec",b2d:"#7f55b8"},
+  rosa:{n:"Rosa",b:"#5c1f3d",b2:"#b03a6f",ac:"#f3c04a",bd:"#f1a7c6",b2d:"#c4527f"},
+  naranja:{n:"Terracota",b:"#5a2a12",b2:"#c0582a",ac:"#2e9e8f",bd:"#f2b391",b2d:"#d06a3b"},
+  grafito:{n:"Grafito",b:"#1f2933",b2:"#3e4c59",ac:"#e0a526",bd:"#b8c4ce",b2d:"#5b6b79"}
+};
+const TAMANOS=[["peq","Pequeña",0.92],["normal","Normal",1],["grande","Grande",1.12],["xl","Muy grande",1.25]];
+function apar(){
+  const d={color:"verde",letra:"normal",densidad:"comoda",nombre:"",inicioTab:"inicio"};
+  S.config.apar=Object.assign({},d,S.config.apar||{});return S.config.apar;
+}
+function aplicarApariencia(){
+  const A=apar();const P=PALETAS[A.color]||PALETAS.verde;const r=document.documentElement;
+  const oscuro=r.dataset.tema==="oscuro";
+  r.style.setProperty("--brand",oscuro?P.bd:P.b);r.style.setProperty("--brand2",oscuro?P.b2d:P.b2);
+  r.style.setProperty("--accent",P.ac);r.style.setProperty("--h1",P.b);r.style.setProperty("--h2",P.b2);
+  const z=(TAMANOS.find(t=>t[0]===A.letra)||TAMANOS[1])[2];document.body.style.zoom=z;
+  document.body.classList.toggle("compacta",A.densidad==="compacta");
+  const h=document.querySelector("header h1");if(h)h.textContent=A.nombre?`Hola, ${A.nombre}`:"Mi Plan";
+}
+
+/* ===================== Celebraciones ===================== */
+function cel(){
+  const d={sonido:true,estilo:"campana",volumen:0.7,vibrar:true,anim:"confeti",pagos:true,ahorro:true,cierre:true,espera:true,gastos:false};
+  S.config.cel=Object.assign({},d,S.config.cel||{});return S.config.cel;
+}
+let _ac=null;
+function audio(){try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();if(_ac.state==="suspended")_ac.resume();return _ac}catch(e){return null}}
+function nota(ctx,f,t0,dur,vol,tipo="sine"){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type=tipo;o.frequency.setValueAtTime(f,t0);
+  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),t0+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g).connect(ctx.destination);o.start(t0);o.stop(t0+dur+0.05);
+}
+const SONIDOS={
+  campana:{n:"Campanita",f:(c,t,v)=>{nota(c,1046.5,t,0.9,v*0.5);nota(c,1568,t+0.09,1.1,v*0.45);nota(c,2093,t+0.09,0.6,v*0.12)}},
+  monedas:{n:"Monedas",f:(c,t,v)=>{[1975,2349,2637,3136].forEach((f,i)=>nota(c,f,t+i*0.07,0.25,v*0.32,"triangle"))}},
+  exito:{n:"Arpegio",f:(c,t,v)=>{[523.25,659.25,783.99,1046.5].forEach((f,i)=>nota(c,f,t+i*0.085,0.5,v*0.38,"triangle"))}},
+  burbuja:{n:"Burbuja",f:(c,t,v)=>{const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(420,t);o.frequency.exponentialRampToValueAtTime(1300,t+0.16);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(v*0.45,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.3);o.connect(g).connect(c.destination);o.start(t);o.stop(t+0.35)}}
+};
+function sonar(tipo){
+  const C=cel();if(!C.sonido)return;const c=audio();if(!c)return;const t=c.currentTime+0.02,v=Math.max(0.05,Math.min(1,C.volumen));
+  if(tipo==="suave"){nota(c,880,t,0.18,v*0.25);return}
+  (SONIDOS[C.estilo]||SONIDOS.campana).f(c,t,v);
+  if(tipo==="grande"){[523.25,659.25,783.99].forEach(f=>nota(c,f,t+0.55,1.4,v*0.22,"triangle"));nota(c,1046.5,t+0.55,1.6,v*0.25)}
+}
+function vibrar(p){if(!cel().vibrar)return;try{if(window.Android&&window.Android.vibrar)window.Android.vibrar(p);else if(navigator.vibrate)navigator.vibrate(p.split(",").map(Number))}catch(e){}}
+function lanzarAnim(nivel){
+  const C=cel();if(C.anim==="ninguna")return;
+  let reduce=false;try{reduce=matchMedia("(prefers-reduced-motion: reduce)").matches}catch(e){}if(reduce)return;
+  const cv=document.createElement("canvas");cv.className="celebra";const W=innerWidth,H=innerHeight;cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;document.body.appendChild(cv);
+  const x=cv.getContext("2d");x.scale(devicePixelRatio,devicePixelRatio);
+  const cs=getComputedStyle(document.documentElement);const cols=[cs.getPropertyValue("--accent"),cs.getPropertyValue("--brand2"),"#ef6f6c","#5fb8f0","#8bd17c"].map(s=>s.trim()||"#e0a526");
+  const n=nivel==="grande"?190:90;const ps=[];
+  for(let i=0;i<n;i++){ps.push({x:W/2+(Math.random()-0.5)*W*0.3,y:H*0.62,vx:(Math.random()-0.5)*(nivel==="grande"?13:9),vy:-(Math.random()*12+7),r:Math.random()*6+4,a:Math.random()*6,va:(Math.random()-0.5)*0.4,c:cols[i%cols.length]})}
+  const t0=performance.now(),dur=nivel==="grande"?2600:1700;
+  (function paso(t){const k=t-t0;x.clearRect(0,0,W,H);
+    for(const p of ps){p.vy+=0.38;p.vx*=0.99;p.x+=p.vx;p.y+=p.vy;p.a+=p.va;x.save();x.globalAlpha=Math.max(0,1-k/dur);x.translate(p.x,p.y);x.rotate(p.a);
+      if(C.anim==="monedas"){x.fillStyle="#e8b923";x.beginPath();x.arc(0,0,p.r+3,0,Math.PI*2);x.fill();x.fillStyle="#b8860b";x.font=`bold ${p.r+5}px sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText("$",0,1)}
+      else{x.fillStyle=p.c;x.fillRect(-p.r/2,-p.r/4,p.r,p.r/2)}
+      x.restore()}
+    if(k<dur)requestAnimationFrame(paso);else cv.remove()})(t0);
+}
+const FRASES_PAGO=["¡Un paso más hacia cero!","¡Así se hace!","Cada pago cuenta.","¡Vas muy bien!","Tu yo del futuro te lo agradece.","¡Pago hecho!"];
+function celebrar(nivel,titulo,sub){
+  const C=cel();
+  sonar(nivel==="suave"?"suave":nivel);
+  vibrar(nivel==="grande"?"40,60,40,60,120":nivel==="suave"?"15":"35,50,35");
+  if(nivel==="suave")return;
+  lanzarAnim(nivel);
+  const d=document.createElement("div");d.className="celmsg"+(nivel==="grande"?" grande":"");
+  d.innerHTML=`<div class="t">${esc(titulo)}</div>${sub?`<div class="s">${esc(sub)}</div>`:""}`;
+  d.addEventListener("click",()=>d.remove());document.body.appendChild(d);
+  setTimeout(()=>d.classList.add("fuera"),nivel==="grande"?3200:2000);setTimeout(()=>d.remove(),nivel==="grande"?3700:2500);
+}
+function celebrarPago(deudaId,antes){
+  const C=cel();const d=deuda(deudaId);const ahora=saldoActual(deudaId);
+  if(antes>1&&ahora<=1){if(C.cierre||C.pagos)celebrar("grande",`¡Cerraste ${d?d.n:"una deuda"}!`,"Una menos. Pide al banco cancelarla o bajarle el cupo.");return}
+  if(!C.pagos)return;
+  const base=baseTotal(),tot=totalDeuda();const av=base>0?Math.round((base-tot)/base*100):0;
+  celebrar("normal",FRASES_PAGO[Math.floor(Math.random()*FRASES_PAGO.length)],`${d?d.n+": quedan "+$$(ahora)+" · ":""}llevas ${av}% pagado`);
+}
+function subCelebra(){
+  const C=cel();
+  let h=`<div class="card"><h2>Sonido</h2>`;
+  h+=sw(C.sonido,"ce-tg",'data-k="sonido"',"Sonidos de celebración","Suenan aunque el celular esté en vibración si el volumen multimedia está arriba");
+  h+=`<label>Estilo</label><div class="chips">${Object.entries(SONIDOS).map(([k,s])=>`<button data-act="ce-estilo" data-k="${k}" class="${C.estilo===k?"on":""}">${s.n}</button>`).join("")}</div>
+   <label>Volumen</label><input type="range" id="ce-vol" min="0.1" max="1" step="0.1" value="${C.volumen}" style="padding:0">
+   <button class="btn sec" data-act="ce-probar">▶ Probar</button></div>`;
+  h+=`<div class="card"><h2>Animación y vibración</h2><div class="seg">${[["confeti","Confeti"],["monedas","Monedas"],["ninguna","Ninguna"]].map(([k,l])=>`<button data-act="ce-anim" data-k="${k}" class="${C.anim===k?"on":""}">${l}</button>`).join("")}</div>`;
+  h+=sw(C.vibrar,"ce-tg",'data-k="vibrar"',"Vibración","Un toque corto al celebrar");
+  h+=`</div><div class="card"><h2>¿Cuándo celebrar?</h2>`;
+  h+=sw(C.pagos,"ce-tg",'data-k="pagos"',"Cada pago a una deuda","Con lo que te falta y tu avance");
+  h+=sw(C.cierre,"ce-tg",'data-k="cierre"',"Cuando cierras una deuda","La celebración grande");
+  h+=sw(C.ahorro,"ce-tg",'data-k="ahorro"',"Aportes al fondo de emergencia","");
+  h+=sw(C.espera,"ce-tg",'data-k="espera"',"Cuando decides no comprar algo","En la lista de 48 horas");
+  h+=sw(C.gastos,"ce-tg",'data-k="gastos"',"Al anotar un gasto","Solo un sonido suave, sin animación");
+  h+=`<button class="btn sec" data-act="ce-demo">Ver la celebración de cerrar una deuda</button></div>`;
+  return h;
+}
+function subApariencia(){
+  const t=ui().tema,A=apar();
+  return `<div class="card"><h2>Tema</h2><div class="seg">${[["auto","Automático"],["claro","Claro"],["oscuro","Oscuro"]].map(([k,l])=>`<button data-act="tema" data-t="${k}" class="${t===k?"on":""}">${l}</button>`).join("")}</div><p class="small muted" style="margin:8px 0 0">"Automático" sigue el modo de tu celular.</p></div>
+  <div class="card"><h2>Color</h2><div class="paletas">${Object.entries(PALETAS).map(([k,p])=>`<button data-act="ap-color" data-k="${k}" class="pal ${A.color===k?"on":""}"><span style="background:linear-gradient(135deg,${p.b},${p.b2})"></span><i style="background:${p.ac}"></i><b>${p.n}</b></button>`).join("")}</div></div>
+  <div class="card"><h2>Tamaño de letra</h2><div class="seg">${TAMANOS.map(([k,l])=>`<button data-act="ap-letra" data-k="${k}" class="${A.letra===k?"on":""}">${l}</button>`).join("")}</div></div>
+  <div class="card"><h2>Espacio entre elementos</h2><div class="seg"><button data-act="ap-dens" data-k="comoda" class="${A.densidad==="comoda"?"on":""}">Cómodo</button><button data-act="ap-dens" data-k="compacta" class="${A.densidad==="compacta"?"on":""}">Compacto</button></div><p class="small muted" style="margin:8px 0 0">Compacto muestra más información por pantalla.</p></div>
+  <div class="card"><h2>Tu nombre</h2><label>Para saludarte arriba (opcional)</label><input id="ap-nombre" value="${esc(A.nombre)}" placeholder="Ej. Felipe"><button class="btn sec" data-act="ap-nombre">Guardar</button></div>
+  <div class="card"><h2>Al abrir la app, ir a…</h2><div class="seg">${[["inicio","Inicio"],["semana","Semana"],["gastos","Mes"]].map(([k,l])=>`<button data-act="ap-tab" data-k="${k}" class="${A.inicioTab===k?"on":""}">${l}</button>`).join("")}</div></div>`;
+}
+
 /* ===================== Arranque ===================== */
 S=migrar(lsGet()||DEFAULT_STATE());
+try{const _t=apar().inicioTab;if(_t&&ui().tabs[_t]!==false)tab=_t}catch(e){}
 if(!S.pagosNovAgregados){agregarPagosNov(S);lsSet(S)}
 render();
 setSync("Conectando con tu cuenta…");
 conectar();
 sincronizarNotificaciones();
+if(syncCfg().uid){setSync("Sincronizando…");programarSync(600)}
 </script>
 </body>
 </html>
