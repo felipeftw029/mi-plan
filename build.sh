@@ -144,6 +144,11 @@ import android.provider.MediaStore;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -162,6 +167,8 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final int ELEGIR_ARCHIVO = 7;
+    private static final int TOMAR_FOTO = 8;
+    private Uri fotoUri;
     private WebView web;
     private ValueCallback<Uri[]> archivoCb;
 
@@ -209,8 +216,112 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.aplicarTema&&aplicarTema()", null);
     }
 
+    void iniciarFoto(String modo) {
+        fotoUri = null;
+        if ("camara".equals(modo) && Build.VERSION.SDK_INT >= 29) {
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "factura_" + System.currentTimeMillis() + ".jpg");
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MiPlan");
+                fotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                if (fotoUri != null) {
+                    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    i.putExtra(MediaStore.EXTRA_OUTPUT, fotoUri);
+                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(i, TOMAR_FOTO);
+                    return;
+                }
+            } catch (Exception e) {
+                if (fotoUri != null) { try { getContentResolver().delete(fotoUri, null, null); } catch (Exception e2) {} }
+                fotoUri = null;
+            }
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            startActivityForResult(Intent.createChooser(i, "Elegir foto de la factura"), TOMAR_FOTO);
+        } catch (Exception e) {
+            enviarFoto(null);
+        }
+    }
+
+    void enviarFoto(String b64) {
+        final String js = b64 == null ? "window.__fotoCb&&window.__fotoCb(null)" : "window.__fotoCb&&window.__fotoCb('" + b64 + "')";
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+    }
+
+    String procesarFoto(Uri src) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            InputStream in = getContentResolver().openInputStream(src);
+            BitmapFactory.decodeStream(in, null, o);
+            if (in != null) in.close();
+            int max = 1400, muestra = 1;
+            while (o.outWidth / (muestra * 2) >= max || o.outHeight / (muestra * 2) >= max) muestra *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = muestra;
+            in = getContentResolver().openInputStream(src);
+            Bitmap b = BitmapFactory.decodeStream(in, null, o2);
+            if (in != null) in.close();
+            if (b == null) return null;
+            int giro = 0;
+            try {
+                InputStream ei = getContentResolver().openInputStream(src);
+                if (ei != null) {
+                    int or = new ExifInterface(ei).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                    ei.close();
+                    if (or == ExifInterface.ORIENTATION_ROTATE_90) giro = 90;
+                    else if (or == ExifInterface.ORIENTATION_ROTATE_180) giro = 180;
+                    else if (or == ExifInterface.ORIENTATION_ROTATE_270) giro = 270;
+                }
+            } catch (Exception e) {}
+            float k = Math.min(1f, (float) max / Math.max(b.getWidth(), b.getHeight()));
+            Matrix m = new Matrix();
+            if (k < 1f) m.postScale(k, k);
+            if (giro != 0) m.postRotate(giro);
+            if (k < 1f || giro != 0) {
+                Bitmap b2 = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+                if (b2 != b) b.recycle();
+                b = b2;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.JPEG, 72, out);
+            b.recycle();
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    File archivoFoto(String id) {
+        String limpio = id == null ? "" : id.replaceAll("[^A-Za-z0-9_-]", "");
+        if (limpio.isEmpty()) return null;
+        File dir = new File(getFilesDir(), "fotos");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, limpio + ".jpg");
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == TOMAR_FOTO) {
+            final Uri camara = fotoUri;
+            fotoUri = null;
+            final Uri src = (camara != null) ? camara : (data != null ? data.getData() : null);
+            if (res != RESULT_OK || src == null) {
+                if (camara != null) { try { getContentResolver().delete(camara, null, null); } catch (Exception e) {} }
+                enviarFoto(null);
+                return;
+            }
+            new Thread(() -> {
+                String b64 = procesarFoto(src);
+                if (camara != null) { try { getContentResolver().delete(camara, null, null); } catch (Exception e) {} }
+                enviarFoto(b64);
+            }).start();
+            return;
+        }
         if (req == ELEGIR_ARCHIVO && archivoCb != null) {
             Uri[] r = null;
             if (res == RESULT_OK && data != null && data.getData() != null) r = new Uri[]{data.getData()};
@@ -261,6 +372,44 @@ public class MainActivity extends Activity {
     }
 
     class Puente {
+        @JavascriptInterface
+        public void tomarFoto(String modo) {
+            runOnUiThread(() -> iniciarFoto(modo));
+        }
+
+        @JavascriptInterface
+        public boolean guardarFoto(String id, String b64) {
+            try {
+                File f = archivoFoto(id);
+                if (f == null) return false;
+                FileOutputStream o = new FileOutputStream(f);
+                o.write(Base64.decode(b64, Base64.DEFAULT));
+                o.close();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String leerFoto(String id) {
+            try {
+                File f = archivoFoto(id);
+                if (f == null || !f.exists()) return "";
+                return Base64.encodeToString(leerTodo(new FileInputStream(f)), Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void borrarFoto(String id) {
+            try {
+                File f = archivoFoto(id);
+                if (f != null && f.exists()) f.delete();
+            } catch (Exception e) {}
+        }
+
         @JavascriptInterface
         public String leerEstado() {
             try {
