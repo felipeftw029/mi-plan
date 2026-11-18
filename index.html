@@ -159,6 +159,44 @@ nav button{transition:color .2s}
 .swatches button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink);transform:scale(.9)}
 .paletas{grid-template-columns:1fr 1fr 1fr}
 button:focus{outline:none}button:focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
+
+/* consejos */
+.tipc{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:var(--r);padding:14px 16px;margin:0 0 10px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.tipc b{display:block;font-weight:600;line-height:1.3;margin:2px 0 3px}
+.tipc p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
+.tipc-ic{font-size:22px;width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--chip)}
+.tipc-tag{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.t-logro .tipc-ic{background:rgba(31,138,76,.12);background:color-mix(in srgb,var(--ok) 14%,transparent)}.t-logro .tipc-tag{color:var(--ok)}
+.t-alerta .tipc-ic{background:rgba(196,71,58,.12);background:color-mix(in srgb,var(--bad) 13%,transparent)}.t-alerta .tipc-tag{color:var(--bad)}
+.t-info .tipc-ic{background:color-mix(in srgb,var(--brand2) 14%,transparent)}.t-info .tipc-tag{color:var(--brand2)}
+.t-habito .tipc-ic{background:color-mix(in srgb,var(--accent) 18%,transparent)}.t-habito .tipc-tag{color:var(--warn)}
+.t-alerta{box-shadow:inset 3px 0 0 var(--bad),var(--shadow)}.t-logro{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+.t-logro::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none}
+:root[data-tema=oscuro] .t-logro::after{background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 50%,transparent 70%)}
+@keyframes brilloLogro{to{transform:translateX(120%)}}
+@keyframes rebota{0%,100%{transform:translateY(0)}30%{transform:translateY(-6px) scale(1.08)}55%{transform:translateY(0)}70%{transform:translateY(-2px)}}
+@keyframes sacude{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(3deg)}}
+@keyframes flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes entraTip{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+#view.entra .tipc{animation:entraTip .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 80ms)}
+#view.entra .t-logro::after,.slide.activa .t-logro::after{animation:brilloLogro 1.2s ease .5s both}
+#view.entra .t-logro .tipc-ic,.slide.activa .t-logro .tipc-ic{animation:rebota .9s ease .3s both}
+#view.entra .t-alerta .tipc-ic,.slide.activa .t-alerta .tipc-ic{animation:sacude .7s ease .3s both}
+.t-info .tipc-ic,.t-habito .tipc-ic{animation:flota 3.2s ease-in-out infinite}
+.carrusel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -6px;-webkit-overflow-scrolling:touch}
+.carrusel::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;padding:0 6px;transition:opacity .4s,transform .4s}
+.slide:not(.activa){opacity:.45;transform:scale(.96)}
+.slide .tipc{margin:0;background:var(--chip);box-shadow:none;min-height:118px}
+.slide .t-alerta{box-shadow:inset 3px 0 0 var(--bad)}.slide .t-logro{box-shadow:inset 3px 0 0 var(--ok)}
+.puntos{display:flex;justify-content:center;gap:6px;margin-top:10px}
+.puntos i{width:6px;height:6px;border-radius:9px;background:var(--line);transition:all .3s}
+.puntos i.on{width:20px;background:var(--brand2)}.puntos i.on.t-logro{background:var(--ok)}.puntos i.on.t-alerta{background:var(--bad)}
+.cmpbar{height:7px;background:var(--chip);border-radius:9px;overflow:hidden;margin-top:4px}
+.cmpbar i{display:block;height:100%;border-radius:9px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.cmpbar .ahora{background:var(--ok)}.cmpbar .ahora.mal{background:var(--bad)}.cmpbar .antes{background:color-mix(in srgb,var(--muted) 45%,transparent)}
+#view.entra .cmpbar i{animation:barra 1s cubic-bezier(.2,.8,.2,1) both;animation-delay:.25s}
+:root[data-anim=suave] .t-info .tipc-ic,:root[data-anim=suave] .t-habito .tipc-ic{animation:none}
 .grid2>*{min-width:0}input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
 :root[data-tema=oscuro]{color-scheme:dark}
 .credbox{border-color:color-mix(in srgb,var(--bad) 35%,transparent)!important;background:color-mix(in srgb,var(--bad) 5%,transparent)}
@@ -258,7 +296,8 @@ function lsSet(o){
 
 function setSync(t){document.getElementById("sync").textContent=t}
 
-function guardar(){
+let _verEstado=0;
+function guardar(){_verEstado++;
   S.actualizado=Date.now();
   lsSet(S);
   clearTimeout(saveTimer);
@@ -360,7 +399,11 @@ function ocasionalesMes(mk){return gastosMes(mk,g=>!esSemanal(g.cat))}
 function fondoSaldo(){return num(S.config.fondoInicial)+S.ahorro.reduce((a,x)=>a+x.monto,0)}
 function ahorroMes(mk){return S.ahorro.filter(x=>mesKey(x.fecha)===mk).reduce((a,x)=>a+x.monto,0)}
 function pagosTarjetasMes(mk){return S.pagos.filter(p=>mesKey(p.fecha)===mk).reduce((a,p)=>a+p.monto,0)}
-function totalFijos(){return S.config.fijos.reduce((a,x)=>a+num(x.v),0)}
+function fijoTarjeta(x){return !!(x&&x.tarjeta&&deuda(x.tarjeta))}
+function esMarcaTarjeta(e){return typeof e==="string"&&e.startsWith("t:")}
+function totalFijos(){return S.config.fijos.filter(x=>!fijoTarjeta(x)).reduce((a,x)=>a+num(x.v),0)}
+function totalFijosTarjeta(){return S.config.fijos.filter(fijoTarjeta).reduce((a,x)=>a+num(x.v),0)}
+function totalFijosTodos(){return S.config.fijos.reduce((a,x)=>a+num(x.v),0)}
 function totalSemanal(){return S.config.semanales.reduce((a,x)=>a+num(x.v),0)}
 function gastosVidaMes(){return totalFijos()+totalSemanal()*S.config.semanas}
 function disponibleMes(m){
@@ -373,7 +416,7 @@ function pagadoMes(id,mk){return S.pagos.filter(p=>p.deuda===id&&mesKey(p.fecha)
 /* simula un mes: devuelve {min, extra, int} por deuda y saldos finales */
 /* compras a crédito: la cuota de cada compra se cobra completa a partir del mes siguiente */
 function difMeses(a,b){return (+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7))}
-function cuotasCompras(id,mkp){if(!mkp)return 0;let t=0;for(const g of S.gastos){if(g.medio!=="credito"||g.deuda!==id)continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const k=difMeses(mesKey(g.fecha),mkp)-1;if(k>=0&&k<n)t+=g.monto/n}return t}
+function cuotasCompras(id,mkp){if(!mkp)return 0;let t=0;{const prev=mesAnt(mkp),mkHoy=hoy().slice(0,7);if(prev>=mkHoy)for(const x of S.config.fijos)if(fijoTarjeta(x)&&x.tarjeta===id&&!(S.fijosPagados[prev]||{})[x.n])t+=num(x.v)}for(const g of S.gastos){if(g.medio!=="credito"||g.deuda!==id)continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const k=difMeses(mesKey(g.fecha),mkp)-1;if(k>=0&&k<n)t+=g.monto/n}return t}
 function reservasMes(mk){return S.deudas.reduce((a,d)=>a+cuotasCompras(d.id,mk),0)}
 /* plata apartada hoy para cuotas de tarjeta que aún no se cobran */
 function apartadoTarjetas(){const mk=hoy().slice(0,7);let t=0;for(const g of S.gastos){if(g.medio!=="credito")continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const lib=Math.min(n,Math.max(0,difMeses(mesKey(g.fecha),mk)));t+=g.monto/n*(n-lib)}return t}
@@ -433,7 +476,7 @@ function modoAuto(){return (S.config.modoSemanal||"auto")==="auto"}
 function finDeMes(d){return hoy(new Date(d.getFullYear(),d.getMonth()+1,0))}
 function pendientesMes(mk){
   const c=S.config;const fp=S.fijosPagados[mk]||{};
-  const fij=c.fijos.filter(x=>!fp[x.n]).reduce((a,x)=>a+num(x.v),0);
+  const fij=c.fijos.filter(x=>!fp[x.n]&&!fijoTarjeta(x)).reduce((a,x)=>a+num(x.v),0);
   let tarj=0;
   const P=proyeccion();
   if(mk===hoy().slice(0,7)){if(P.este)for(const d of S.deudas){const x=P.este.r[d.id];const r=x.min+x.extra-pagadoMes(d.id,mk);if(r>=1000)tarj+=r}}
@@ -492,7 +535,7 @@ function dispMes(mk){
   const c=S.config;const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
   const ingRec=c.ingresos.filter(x=>rec[x.n]).reduce((a,x)=>a+vMarca(rec[x.n],x),0);
   const extT=extrasMes(mk);
-  const fijPag=c.fijos.filter(x=>fp[x.n]).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
+  const fijPag=c.fijos.filter(x=>fp[x.n]&&!esMarcaTarjeta(fp[x.n])).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
   const varT=gastosMes(mk,g=>esSemanal(g.cat)), ocT=ocasionalesMes(mk), tarj=pagosTarjetasMes(mk);
   const movAh=S.ahorro.filter(x=>mesKey(x.fecha)===mk);const ah=movAh.filter(x=>x.monto>0).reduce((a,x)=>a+x.monto,0), ret=-movAh.filter(x=>x.monto<0).reduce((a,x)=>a+x.monto,0);
   const entra=ingRec+extT+ret, sale=fijPag+varT+ocT+tarj+ah;
@@ -500,7 +543,7 @@ function dispMes(mk){
 }
 function racha(){
   let ini=S.inicioRacha;
-  for(const g of S.gastos) if(g.medio==="credito" && g.fecha>ini) ini=g.fecha;
+  for(const g of S.gastos) if(g.medio==="credito" && !g.fijo && g.fecha>ini) ini=g.fecha;
   return Math.max(0,diasEntre(ini,hoy()));
 }
 
@@ -545,6 +588,7 @@ function animarVista(v){
   animarCifras(v,nueva);
   if(_popSel&&nivel!=="apagada"){try{const el=v.querySelector(_popSel)||document.querySelector(_popSel);if(el){el.classList.add("pop");setTimeout(()=>el.classList.remove("pop"),450)}}catch(e){}_popSel=null}
   _vistaKey=key;_vistaTab=tab;
+  if(tab==="inicio")iniciarCarrusel();else clearInterval(_carT);
 }
 function animarCifras(v,nueva){
   const nivel=nivelAnim();
@@ -621,7 +665,7 @@ function vInicio(){
      <div class="small muted" style="margin-top:4px">No se restan de tu disponible de ${nomMes(mkHoy)}. En ${nomMes(sig)} van primero, antes del abono extra a tus deudas.</div></div>`}
   if(!DM.algunIngreso){const ing=S.config.ingresos[0];if(ing)h+=`<div class="note" style="margin:10px 0 0">Para ver tu disponible, marca tu ingreso del mes cuando llegue.<button class="btn" data-act="toggle-ing" data-n="${esc(ing.n)}" data-mk="${mkHoy}">Ya me llegó: ${esc(ing.n)} (${$$(ing.v)})</button></div>`}
   h+=`<div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="abrir-ajuste">Ajustar a lo que tengo</button><button class="btn sec" style="margin:0" data-act="ir-tab" data-t="gastos">Ver el mes</button></div><button class="btn sec" data-act="ir-informe" data-k="mes">📈 Informes y PDF</button></div>`;
-  h+=`</div><div data-sec="deuda">`;
+  h+=`</div>`+carruselConsejos()+`<div data-sec="deuda">`;
   h+=`<div class="card hero">
     <div class="muted small">Deuda total (estimada)</div>
     <div class="big">${$$(tot)}</div>
@@ -709,7 +753,7 @@ function vMes(){
   const ingRec=c.ingresos.filter(x=>rec[x.n]).reduce((a,x)=>a+vMarca(rec[x.n],x),0);
   const ext=S.extras.filter(x=>mesKey(x.fecha)===mk);const extT=ext.reduce((a,x)=>a+x.monto,0);
   const prima=m===12?c.primaDic:m===6?c.primaJun:0;
-  const fijPag=c.fijos.filter(x=>fp[x.n]).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
+  const fijPag=c.fijos.filter(x=>fp[x.n]&&!esMarcaTarjeta(fp[x.n])).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
   const varT=gastosMes(mk,g=>esSemanal(g.cat));const ocT=ocasionalesMes(mk);
   const tarj=pagosTarjetasMes(mk);const ah=ahorroMes(mk);
   const DMv=dispMes(mk);const entra=DMv.entra, sale=DMv.sale;
@@ -723,14 +767,19 @@ function vMes(){
   if(prima) h+=`<div class="small muted" style="margin-top:8px">Este mes llega la prima (~${$$(prima)}). Cuando llegue, anótala como ingreso extra.</div>`;
   if(ext.length){h+=`<div class="list" style="margin-top:8px">`;for(const x of ext)h+=`<div class="row"><div><b>${esc(x.concepto)}</b><div class="small muted">${x.fecha} · ingreso extra</div></div><div style="text-align:right"><div class="num">${$$(x.monto)}</div><button class="mini" data-act="del-extra" data-id="${x.id}">Borrar</button></div></div>`;h+=`</div>`}
   h+=`<button class="btn sec" data-act="abrir-registro" data-tipo="ingreso">+ Ingreso extra</button><button class="btn sec" data-act="ir-editar" data-sec="ed-ingresos">Agregar o cambiar ingresos fijos</button></div>`;
+  try{h+=comparaMes(mk)}catch(e){}
   h+=`<div class="tag">Gastos fijos · pagado ${$$(fijPag)} de ${$$(totalFijos())}</div><div class="card"><div class="small muted" style="margin-bottom:4px">Toca para marcar como pagado</div>`;
-  for(const x of [...c.fijos].sort((a,b)=>(num(a.dia)||99)-(num(b.dia)||99))) h+=chk(fp[x.n],"toggle-fijo",`data-n="${esc(x.n)}" data-mk="${mk}"`,esc(x.n)+(x.dia?` <span class="small muted">· día ${x.dia}</span>`:""),$$(vMarca(fp[x.n],x)));
+  const fCta=[...c.fijos].filter(x=>!fijoTarjeta(x)&&!esMarcaTarjeta(fp[x.n])).sort((a,b)=>(num(a.dia)||99)-(num(b.dia)||99));
+  const fTar=[...c.fijos].filter(x=>fijoTarjeta(x)||esMarcaTarjeta(fp[x.n])).sort((a,b)=>(num(a.dia)||99)-(num(b.dia)||99));
+  for(const x of fCta) h+=chk(fp[x.n],"toggle-fijo",`data-n="${esc(x.n)}" data-mk="${mk}"`,esc(x.n)+(x.dia?` <span class="small muted">· día ${x.dia}</span>`:""),$$(vMarca(fp[x.n],x)));
+  if(fTar.length){h+=`<div class="small muted" style="margin:12px 0 2px">💳 Con tarjeta de crédito · no se restan de este mes: se pagan el mes siguiente</div>`;
+    for(const x of fTar){const g=esMarcaTarjeta(fp[x.n])?S.gastos.find(z=>z.id===fp[x.n].slice(2)):null;h+=chk(fp[x.n],"toggle-fijo",`data-n="${esc(x.n)}" data-mk="${mk}"`,esc(x.n)+` <span class="small muted">· ${esc(nombreDeuda(g?g.deuda:x.tarjeta))}${x.dia?" · día "+x.dia:""}</span>`,`<span style="color:var(--bad)">${$$(g?g.monto:x.v)}</span>`)}}
   h+=`<button class="btn sec" data-act="ir-editar" data-sec="ed-fijos">Agregar o cambiar gastos fijos</button></div>`;
   h+=`<div class="tag">Día a día · ${$$(varT)} de ${$$(totalSemanal()*c.semanas)}</div><div class="card stack">`;
   for(const x of c.semanales){const g=gastosMes(mk,z=>z.cat===x.n);const pr=num(x.v)*c.semanas;const p=pr>0?g/pr*100:0;
     h+=`<div><div class="row small"><span>${esc(x.n)}</span><span class="num">${$$(g)} / ${$$(pr)}</span></div><div class="bar ${p>100?"bad":p>80?"warn":""}"><i style="width:${Math.min(100,p)}%"></i></div></div>`}
   h+=`</div>`;
-  const oc=S.gastos.filter(g=>mesKey(g.fecha)===mk&&!esSemanal(g.cat));
+  const oc=S.gastos.filter(g=>mesKey(g.fecha)===mk&&!esSemanal(g.cat)&&!g.fijo);
   h+=`<div class="tag">Gastos ocasionales · ${$$(ocT)}</div><div class="card list">`;
   if(!oc.length)h+=`<div class="small muted">Nada este mes. Aquí van salud, regalos, ropa, hogar y otros gastos que no son de todas las semanas.</div>`;
   for(const g of oc)h+=`<div class="row editable" data-act="editar-gasto" data-id="${g.id}"><div><b>${etiquetaGasto(g)}</b> ${g.medio==="credito"?'<span class="pill bad">crédito</span>':""}${g.fe?' <span class="pill">🧾</span>':""}${g.foto?' <span class="pill">📷</span>':""}<div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="del-gasto" data-id="${g.id}">Borrar</button></div></div>`;
@@ -819,6 +868,7 @@ function vSemana(){
     ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el 1 de "+nomMes(W.auto.desde.slice(0,7)):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
   if(W.tCred>0)h+=`<div class="note bad" style="margin:0 0 12px"><b>Con tarjeta de crédito esta semana: ${$$(W.tCred)}</b><br>No se resta de tu semana ni de tu mes: la cuota se paga el mes siguiente con la plata de ese mes, antes del abono extra a tus deudas.</div>`;
+  if(semOffset===0)h+=consejoSemana(W);
   h+=`<button class="btn sec" style="margin:0 0 12px" data-act="ir-informe" data-k="semana">📈 Informe de esta semana</button>`;
   if(semOffset===0){
     h+=`<div class="card"><h2>Anotar un gasto</h2>
@@ -909,8 +959,10 @@ function presupuestoCard(){
   let h=`<div class="card" id="presupuesto"><h2>Tu presupuesto del mes</h2>
     <div class="tag" style="margin-top:4px">Ingresos del mes</div><table>${c.ingresos.map(x=>`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td></tr>`).join("")}<tr><th>Total ingresos</th><th class="num" style="color:var(--ok)">${$$(totalIngresosRec())}</th></tr></table>
     <div class="tag" style="margin-top:12px">Gastos fijos del mes</div><table>`;
-  for(const x of c.fijos) h+=`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td></tr>`;
-  h+=`<tr><th>Subtotal fijos</th><th class="num">${$$(totalFijos())}</th></tr></table>
+  for(const x of c.fijos.filter(z=>!fijoTarjeta(z))) h+=`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td></tr>`;
+  h+=`<tr><th>Subtotal fijos de tu cuenta</th><th class="num">${$$(totalFijos())}</th></tr></table>`;
+  if(totalFijosTarjeta())h+=`<table style="margin-top:6px">${c.fijos.filter(fijoTarjeta).map(x=>`<tr><td>💳 ${esc(x.n)} <span class="small muted">· ${esc(nombreDeuda(x.tarjeta))}</span></td><td class="num">${$$(x.v)}</td></tr>`).join("")}<tr><td colspan="2" class="small muted" style="text-align:left">Estos se cargan a la tarjeta y van dentro del pago de esa deuda el mes siguiente.</td></tr></table>`;
+  h+=`
     <div class="tag">Gastos semanales (× ${sem} semanas)</div><table><tr><th>Categoría</th><th>Por semana</th><th>Al mes</th></tr>`;
   for(const x of c.semanales) h+=`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td><td class="num">${$$(num(x.v)*sem)}</td></tr>`;
   h+=`<tr><th>Subtotal semanales</th><th class="num">${$$(totalSemanal())}</th><th class="num">${$$(totalSemanal()*sem)}</th></tr></table>
@@ -928,12 +980,13 @@ const MENU=[
     {id:"__informe",ic:"📈",t:"Informes y PDF",d:()=>"Gastos e ingresos por día o por rango"},
     {id:"presupuesto",ic:"📊",t:"Mi presupuesto del mes",d:()=>`Disponible para tarjetas: ${$$(disponibleMes(1))}`},
     {id:"ingresos",ic:"💵",t:"Ingresos fijos",d:()=>`${$$(totalIngresosRec())} al mes`},
-    {id:"fijos",ic:"🏠",t:"Gastos fijos",d:()=>`${S.config.fijos.length} gastos · ${$$(totalFijos())} al mes`},
+    {id:"fijos",ic:"🏠",t:"Gastos fijos",d:()=>`${S.config.fijos.length} gastos · ${$$(totalFijos())} de tu cuenta${totalFijosTarjeta()?" · "+$$(totalFijosTarjeta())+" con tarjeta":""}`},
     {id:"semanal",ic:"🗓️",t:"Presupuesto semanal",d:()=>`${$$(totalSemanal())} por semana`},
     {id:"subcats",ic:"🧾",t:"Subcategorías de gastos",d:()=>"Carne, galguerías, aseo personal…"},
     {id:"categorias",ic:"🏷️",t:"Categorías de gastos ocasionales",d:()=>S.config.categorias.map(c=>c.n).join(", ")},
     {id:"primas",ic:"🎁",t:"Primas y fondo de emergencia",d:()=>`Fondo: ${$$(fondoSaldo())}`},
     {id:"tarjetas",ic:"💳",t:"Deudas (tarjetas y créditos)",d:()=>`${S.deudas.length} deudas · agregar, editar o eliminar`},
+    {id:"consejos",ic:"💡",t:"Consejos",d:()=>`Tus consejos del mes y ${BIBLIOTECA.length} hábitos para ahorrar`},
     {id:"renta",ic:"🧾",t:"Renta: para mi contador",d:()=>{const y=new Date().getFullYear();const n=S.gastos.filter(g=>g.fe&&g.fecha.startsWith(String(y))).length;return `${n} ${n===1?"factura":"facturas"} en ${y} · topes y certificados`}}
   ]},
   {grupo:"La app",items:[
@@ -949,7 +1002,7 @@ const MENU=[
   ]}
 ];
 function ui(){
-  const d={tema:"auto",tabs:{semana:true,gastos:true,espera:true},inicio:{plata:true,deuda:true,estemes:true,tarjetas:true,intereses:true}};
+  const d={tema:"auto",tabs:{semana:true,gastos:true,espera:true},inicio:{plata:true,consejos:true,deuda:true,estemes:true,tarjetas:true,intereses:true}};
   const u=S.config.ui||(S.config.ui={});
   if(!u.tema)u.tema=d.tema;
   u.tabs=Object.assign({},d.tabs,u.tabs||{});u.inicio=Object.assign({},d.inicio,u.inicio||{});
@@ -979,6 +1032,7 @@ function subAjuste(id){
   switch(id){
     case "presupuesto": return presupuestoCard();
     case "renta": return vRenta();
+    case "consejos": return vConsejos();
     case "ingresos": return `<div class="card"><h2>Ingresos fijos</h2><p class="small muted" style="margin:0">Lo que te entra todos los meses: sueldo, un freelance fijo, un arriendo que cobras… El día es opcional. Los ingresos que llegan una sola vez (prima, bono, una venta) se anotan con el botón + como "Ingreso".</p>${lista("ingresos")}</div>`;
     case "fijos": return `<div class="card"><h2>Gastos fijos</h2><p class="small muted" style="margin:0">Lo que pagas todos los meses: arriendo, servicios, celular, suscripciones, cuotas… Pon el día en que se paga. Cada mes los marcas como pagados en la pestaña Mes.</p>${lista("fijos")}</div>`;
     case "semanal": return `<div class="card"><h2>Presupuesto semanal</h2><p class="small muted" style="margin:0 0 8px">La plata del día a día: comida, transporte, salidas… Se reinicia cada lunes.</p><table>${c.semanales.map(x=>`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td></tr>`).join("")}<tr><th>Total por semana</th><th class="num">${$$(totalSemanal())}</th></tr><tr><td class="muted">Equivale al mes (× ${c.semanas})</td><td class="num muted">${$$(totalSemanal()*c.semanas)}</td></tr></table><button class="btn" data-act="editar-semanal">Cambiar presupuesto semanal</button></div>`;
@@ -1001,6 +1055,7 @@ function subAjuste(id){
       h+=sw(u.tabs.espera,"tg-tab",'data-k="espera"',"48 horas","Lista de espera antes de comprar");
       h+=`</div><div class="card"><h2>Tarjetas en Inicio</h2>`;
       h+=sw(u.inicio.plata,"tg-ini",'data-k="plata"',"Tu plata hoy","Disponible del mes y de la semana");
+      h+=sw(u.inicio.consejos!==false,"tg-ini",'data-k="consejos"',"Consejos para ti","Carrusel con tus consejos del mes");
       h+=sw(u.inicio.deuda,"tg-ini",'data-k="deuda"',"Deuda total y fecha libre","Avance, racha sin crédito");
       h+=sw(u.inicio.estemes,"tg-ini",'data-k="estemes"',"Pagos de tarjetas del mes","Cuánto pagar a cada una y cuándo vence");
       h+=sw(u.inicio.tarjetas,"tg-ini",'data-k="tarjetas"',"Detalle de cada tarjeta","Saldo y mes en que cierra");
@@ -1040,7 +1095,14 @@ function listaCats(){
   return S.config.categorias.map((x,i)=>`<div class="row" style="margin-top:6px"><input data-l="categorias" data-i="${i}" data-f="n" value="${esc(x.n)}" style="flex:1"><button class="mini" data-act="del-item" data-l="categorias" data-i="${i}">✕</button></div>`).join("")
    +`<button class="btn sec" data-act="add-item" data-l="categorias">Agregar categoría</button><button class="btn" data-act="save-lista" data-l="categorias">Guardar</button>`;
 }
+function listaFijos(){
+  const tarjetas=S.deudas.filter(d=>!esPrestamo(d));
+  return S.config.fijos.map((x,i)=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row"><input data-l="fijos" data-i="${i}" data-f="n" value="${esc(x.n)}" style="flex:1.5" aria-label="Nombre"><input data-l="fijos" data-i="${i}" data-f="v" value="${x.v}" inputmode="numeric" style="flex:1" aria-label="Valor"><button class="mini" data-act="del-item" data-l="fijos" data-i="${i}">✕</button></div>
+    <div class="row" style="margin-top:6px"><span class="small muted">Día</span><input data-l="fijos" data-i="${i}" data-f="dia" value="${x.dia||""}" inputmode="numeric" style="width:64px;padding:10px 6px"><select data-l="fijos" data-i="${i}" data-f="tarjeta" style="flex:1" aria-label="Cómo se paga"><option value="">Cuenta o efectivo</option>${tarjetas.map(d=>`<option value="${d.id}" ${x.tarjeta===d.id?"selected":""}>💳 ${esc(d.n)}</option>`).join("")}</select></div></div>`).join("")
+   +`<p class="small muted" style="margin:10px 0 0">Si un gasto fijo se cobra a una tarjeta (Spotify, YouTube…), elige la tarjeta: no se resta de tu mes, se suma a esa deuda y se paga el mes siguiente.</p><button class="btn sec" data-act="add-item" data-l="fijos">Agregar</button><button class="btn" data-act="save-lista" data-l="fijos">Guardar</button>`;
+}
 function lista(k){
+  if(k==="fijos")return listaFijos();
   const conDia=k==="fijos"||k==="ingresos";
   const head=`<div class="row small muted" style="margin-top:8px"><span style="flex:1.4">Nombre</span><span style="flex:1">${k==="semanales"?"Por semana":"Valor al mes"}</span>${conDia?'<span style="flex:.5">Día</span>':""}<span style="width:30px"></span></div>`;
   return head+S.config[k].map((x,i)=>`<div class="row" style="margin-top:6px"><input data-l="${k}" data-i="${i}" data-f="n" value="${esc(x.n)}" style="flex:1.4"><input data-l="${k}" data-i="${i}" data-f="v" value="${x.v}" inputmode="numeric" style="flex:1">${conDia?`<input data-l="${k}" data-i="${i}" data-f="dia" value="${x.dia||""}" inputmode="numeric" style="flex:.5;padding:10px 6px">`:""}<button class="mini" data-act="del-item" data-l="${k}" data-i="${i}">✕</button></div>`).join("")
@@ -1103,6 +1165,8 @@ document.addEventListener("click",async e=>{
     case "renta-anio":{rentaAnio+=Number(a.dataset.d);render();break}
     case "renta-chk":{const R=rentaCfg();R.chk[rentaAnio]=R.chk[rentaAnio]||{};R.chk[rentaAnio][a.dataset.k]=!R.chk[rentaAnio][a.dataset.k];guardar();break}
     case "renta-pdf": exportarPdfRenta(false);break;
+    case "ver-consejos":{tab="mas";ajuste="consejos";filtroConsejos="todos";window.scrollTo(0,0);render();break}
+    case "filtro-consejos":{filtroConsejos=a.dataset.k;render();break}
     case "renta-compartir": exportarPdfRenta(true);break;
     case "eg-guardar":{const g=S.gastos.find(x=>x.id===egId);if(!g)break;const m=num(val("eg-monto"));if(m<=0)return toast("Escribe el monto");if(montoRaro(m,"eg"))break;
       aplicarFDraft(g).then(()=>{guardar()});g.monto=m;g.cat=val("eg-cat")||g.cat;const sb=val("eg-sub");if(sb)g.sub=sb;else delete g.sub;g.nota=val("eg-nota")||"";g.fecha=val("eg-fecha")||g.fecha;g.medio=egMedio;if(egMedio==="credito")g.deuda=val("eg-deuda");else delete g.deuda;
@@ -1150,7 +1214,10 @@ document.addEventListener("click",async e=>{
       else if(k==="faltante"){S.gastos.push({id:uid(),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Descontado de este mes")}
       S.cierres[pm]=k;guardar();break}
     case "toggle-ing":{const mk=a.dataset.mk,n=a.dataset.n;S.ingresosRecibidos[mk]=S.ingresosRecibidos[mk]||{};{const x=S.config.ingresos.find(z=>z.n===n);S.ingresosRecibidos[mk][n]=S.ingresosRecibidos[mk][n]?false:(x?num(x.v):true)}guardar();break}
-    case "toggle-fijo":{const mk=a.dataset.mk,n=a.dataset.n;S.fijosPagados[mk]=S.fijosPagados[mk]||{};{const x=S.config.fijos.find(z=>z.n===n);S.fijosPagados[mk][n]=S.fijosPagados[mk][n]?false:(x?num(x.v):true)}guardar();break}
+    case "toggle-fijo":{const mk=a.dataset.mk,n=a.dataset.n;S.fijosPagados[mk]=S.fijosPagados[mk]||{};const fp=S.fijosPagados[mk];const x=S.config.fijos.find(z=>z.n===n);
+      if(fp[n]){if(esMarcaTarjeta(fp[n])){const gid=fp[n].slice(2);if(S.gastos.some(g=>g.id===gid)){S.gastos=S.gastos.filter(g=>g.id!==gid);marcarBorrado(gid)}}fp[n]=false}
+      else if(fijoTarjeta(x)){const d=fechaMarca(mk,x.dia||1);const f=d>hoy()&&mk===hoy().slice(0,7)?hoy():d;const g={id:uid(),ts:Date.now(),fecha:f,cat:"Gastos fijos",sub:x.n,monto:num(x.v),medio:"credito",deuda:x.tarjeta,cuotas:1,nota:"Cobro automático",fijo:true};S.gastos.push(g);fp[n]="t:"+g.id;toast(`${x.n} quedó cargado a ${nombreDeuda(x.tarjeta)}: se paga en ${nomMes(mesSig(mk))} con la plata de ese mes`,4500)}
+      else fp[n]=x?num(x.v):true;guardar();break}
     case "del-extra": marcarBorrado(a.dataset.id);S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
     case "del-ahorro": marcarBorrado(a.dataset.id);S.ahorro=S.ahorro.filter(x=>x.id!==a.dataset.id);guardar();toast("Movimiento borrado");break;
     case "abrir-registro": abrirRegistro(a.dataset.tipo);break;
@@ -1205,6 +1272,7 @@ function nombreValido(k,lista,i,n){n=String(n||"").replace(/\s+/g," ").trim();if
 function guardarListaSilencioso(k){
   const viejos=S.config[k].map(x=>x.n);let aviso="";
   document.querySelectorAll(`[data-l="${k}"][data-f]`).forEach(inp=>{const i=+inp.dataset.i;const it=S.config[k][i];if(!it)return;
+    if(inp.dataset.f==="tarjeta"){if(inp.value)it.tarjeta=inp.value;else delete it.tarjeta;return}
     if(inp.dataset.f!=="n"){it[inp.dataset.f]=num(inp.value);return}
     const nv=nombreValido(k,S.config[k],i,inp.value);if(nv===null){aviso="Un nombre quedó vacío: se dejó el anterior";return}if(nv===false){aviso=`"${inp.value.trim()}" ya existe: se dejó el nombre anterior`;return}it.n=nv});
   if(aviso)setTimeout(()=>toast(aviso,3500),50);
@@ -1249,7 +1317,7 @@ function datosInforme(ini,fin){
   for(const mk of mesesEntre(ini,fin)){
     const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
     for(const x of c.ingresos) if(rec[x.n]){const f=num(x.dia)>=20?mk+"-01":fechaMarca(mk,x.dia||30);if(en(f))ingFijos.push({fecha:f,n:x.n,monto:vMarca(rec[x.n],x)})}
-    for(const x of c.fijos) if(fp[x.n]){const f=fechaMarca(mk,x.dia||1);if(en(f))fijPag.push({fecha:f,n:x.n,monto:vMarca(fp[x.n],x)})}
+    for(const x of c.fijos) if(fp[x.n]&&!esMarcaTarjeta(fp[x.n])){const f=fechaMarca(mk,x.dia||1);if(en(f))fijPag.push({fecha:f,n:x.n,monto:vMarca(fp[x.n],x)})}
   }
   const pagos=S.pagos.filter(p=>en(p.fecha));
   const ah=S.ahorro.filter(x=>en(x.fecha));
@@ -1596,7 +1664,7 @@ function planNotificaciones(){
     const man=new Date(dt);man.setDate(man.getDate()+1);const diaM=man.getDate();const mkM=hoy(man).slice(0,7);
     const lineas=[];let titulo=null;
     if(N.venc)for(const d of S.deudas){if(!deudaIniciada(d,mkM))continue;if(num(d.vence)===diaM){const m=montoPlanDeuda(d,mkM,PP);if(m<=0)continue;lineas.push(`Mañana vence ${d.n}${m>0?": pagar "+$$(m):""}.`);titulo=titulo||"Mañana vence una deuda"}}
-    if(N.fijos)for(const x of S.config.fijos){if(num(x.dia)===diaM){lineas.push(`Mañana se paga ${x.n} (${$$(x.v)}). Márcalo en Mes cuando lo pagues.`);titulo=titulo||"Pago de mañana"}}
+    if(N.fijos)for(const x of S.config.fijos){if(num(x.dia)===diaM){lineas.push(fijoTarjeta(x)?`Mañana se cobra ${x.n} (${$$(x.v)}) a ${nombreDeuda(x.tarjeta)}. Márcalo en Mes para que quede en la tarjeta.`:`Mañana se paga ${x.n} (${$$(x.v)}). Márcalo en Mes cuando lo pagues.`);titulo=titulo||"Pago de mañana"}}
     if(N.sueldo)for(const x of S.config.ingresos){const ult=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(Math.min(num(x.dia)||0,ult)===dia){if(num(x.dia)>=20){const sig=new Date(dt.getFullYear(),dt.getMonth()+1,1);const nm=MESES_L[sig.getMonth()];const prim=S.deudas.filter(d=>deudaIniciada(d,hoy(sig).slice(0,7))&&saldoActual(d.id)>0).map(d=>num(d.vence)).sort((a,b)=>a-b)[0];lineas.push(`Hoy llega ${x.n}: es tu plata de ${nm}. Márcalo en Inicio con “Ya me llegó”. Las deudas de ${nm} se pagan desde el 1${prim?` (la primera vence el ${prim})`:""}.`)}else lineas.push(`Hoy llega ${x.n}. Márcalo como recibido y paga tus deudas con lo que dice Inicio.`);titulo=titulo||"Día de pago"}}
     if(N.venc&&dia===1&&S.deudas.some(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0)){lineas.push(`Empieza ${MESES_L[dt.getMonth()]}: si ya te llegó el sueldo, paga hoy tus deudas. Inicio te dice cuánto va a cada una.`);titulo=titulo||"Hoy se pagan las deudas"}
     {const ultD=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(N.fondoFin!==false&&dia===ultD&&!(S.cierres||{})[mk]){const esHoyMes=mk===hoy().slice(0,7);const q=esHoyMes?quedaMes(mk):0;if(!esHoyMes||q>=1000)lineas.push(`Último día de ${MESES_L[dt.getMonth()]}${q>0?`: según lo que anotaste te quedan ${$$(q)}`:""}. Si no los vas a gastar, pásalos al fondo de emergencia desde Inicio.`);titulo=titulo||"Cierre de mes"}}
@@ -1965,7 +2033,7 @@ function formEditarGasto(){
    <button class="btn" data-act="eg-guardar">Guardar cambios</button>
    <div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="cerrar">Cancelar</button><button class="btn danger" style="margin:0" data-act="eg-borrar">Borrar gasto</button></div>`;
 }
-function abrirEditarGasto(id){const g=S.gastos.find(x=>x.id===id);if(!g||g.ajuste)return;egId=id;egMedio=g.medio||"debito";resetFDraft(g);abrirModal(`<div id="egform">${formEditarGasto()}</div>`);pintarFotoPrev()}
+function abrirEditarGasto(id){const g=S.gastos.find(x=>x.id===id);if(!g||g.ajuste)return;if(g.fijo){toast(`Es el cobro de ${g.sub} a tu tarjeta. Para quitarlo, desmárcalo en Mes › Gastos fijos.`,4000);return}egId=id;egMedio=g.medio||"debito";resetFDraft(g);abrirModal(`<div id="egform">${formEditarGasto()}</div>`);pintarFotoPrev()}
 function refrescarEditor(){
   const keep={};["eg-monto","eg-nota","eg-fecha","eg-cat","eg-sub","eg-deuda"].forEach(i=>{const e=document.getElementById(i);if(e)keep[i]=e.value});
   const g=S.gastos.find(x=>x.id===egId);if(!g)return;
@@ -2065,10 +2133,11 @@ function mesesQueAdelanta(extraMensual){
   const P0=proyeccion();const P1=proyeccionConExtra(extraMensual);
   if(!P0.libreEn||!P1.libreEn)return 0;return mesesDiff(P1.libreEn,P0.libreEn);
 }
-function consejos(R,D,I){
+function consejos(R,D,I){return consejosTodos(R,D,I).slice(0,8)}
+function consejosBase(R,D,I){
   const c=[];const add=(imp,ic,t,x)=>c.push({imp,ic,t,x});
   // compras con crédito
-  if(R.tCred>0){const ad=mesesQueAdelanta(R.tCred/Math.max(1,R.diasEf/30.4));add(100,"🛑",`Usaste tarjeta de crédito por ${$$(R.tCred)}`,`Esa plata no sale de tu semana, pero se cobra en el pago del mes siguiente (a varias cuotas, con intereses de ~2% al mes) y sale de lo que iba a abonarse a tus deudas. ${ad>0?`Si no hubieras usado crédito a ese ritmo, saldrías de deudas ${ad} ${ad===1?"mes":"meses"} antes. `:""}Saca las tarjetas guardadas de las apps y usa la lista de 48 horas.`)}
+  {const tCC=sinFijo(R.cred).reduce((a,g)=>a+g.monto,0);if(tCC>0){const ad=mesesQueAdelanta(tCC/Math.max(1,R.diasEf/30.4));add(100,"🛑",`Usaste tarjeta de crédito por ${$$(tCC)}`,`Esa plata no sale de tu semana, pero se cobra en el pago del mes siguiente (a varias cuotas, con intereses de ~2% al mes) y sale de lo que iba a abonarse a tus deudas. ${ad>0?`Si no hubieras usado crédito a ese ritmo, saldrías de deudas ${ad} ${ad===1?"mes":"meses"} antes. `:""}Saca las tarjetas guardadas de las apps y usa la lista de 48 horas.`)}}
   // día a día sobre presupuesto
   if(R.presDiaDia>0&&R.diaDia>R.presDiaDia*1.05){const exc=R.diaDia-R.presDiaDia;add(90,"⚠️",`Día a día: te pasaste ${$$(exc)} (${Math.round(R.diaDia/R.presDiaDia*100)}% del presupuesto)`,`En modo automático, las semanas siguientes del mes recibirán menos. Si es algo que pasa seguido, ajusta el presupuesto semanal: sube la categoría que siempre se pasa y baja otra.`)}
   else if(R.presDiaDia>0&&R.diaDia>0&&R.diaDia<R.presDiaDia*0.9)add(40,"🌟",`Gastaste ${Math.round((1-R.diaDia/R.presDiaDia)*100)}% menos de lo presupuestado en el día a día`,`¡Bien! Lo que no gastes queda en tu disponible del mes. Si sobra al cierre, abónalo a la deuda que sigue en el orden y la fecha libre se adelanta.`);
@@ -2093,14 +2162,14 @@ function consejos(R,D,I){
   // intereses
   if(D.tInt>20000){const mayor=D.filas.filter(f=>f.sF>0).sort((a,b)=>b.d.tasa-a.d.tasa)[0];add(60,"💸",`En este período pagaste unos ${$$(D.tInt)} en intereses y seguros`,`${mayor?`Cada $100.000 extra que abones a ${mayor.d.n} te ahorra unos ${$$(100000*mayor.d.tasa)} de intereses cada mes. `:""}Te faltan unos ${$$(D.intRest)} en intereses hasta terminar si sigues el plan.`)}
   // fondo de emergencia
-  const fondo=fondoSaldo(),fij=totalFijos();
+  const fondo=fondoSaldo(),fij=totalFijosTodos();
   if(fondo<fij)add(30,"🛟",`Tu fondo de emergencia (${$$(fondo)}) aún no cubre un mes de gastos fijos (${$$(fij)})`,`Sigue con el aporte mensual de ${$$(S.config.fondoMensual)}. Es lo que evita volver a la tarjeta cuando hay un imprevisto.`);
   // ahorro por no comprar
   if(I.ahorradoEspera>0)add(25,"🧠",`La lista de 48 horas te ahorró ${$$(I.ahorradoEspera)}`,`Son compras que decidiste no hacer. Sigue usándola para todo lo que no sea necesario.`);
   // medios
   if(I.medios.efectivo>I.tot*0.4&&I.tot>0)add(20,"💵",`El ${Math.round(I.medios.efectivo/I.tot*100)}% de tus gastos fue en efectivo`,`Está bien para controlar, pero anótalo siempre apenas pagues: el efectivo es lo que más se olvida.`);
   if(!c.length)add(10,"👍","Todo en orden en este período","No veo nada que ajustar. Sigue anotando cada gasto para que los informes sean más útiles.");
-  return c.sort((a,b)=>b.imp-a.imp).slice(0,7);
+  return c;
 }
 function htmlDeudas(D){
   let h=`<div class="tag">Deudas</div><div class="card">
@@ -2134,7 +2203,7 @@ function htmlIndicadores(R,I){
     <tr><td>Días sin usar crédito</td><td class="num">${racha()}</td></tr>
    </table>${I.mayor?`<p class="small muted" style="margin:6px 0 0">Mayor gasto: ${esc(I.mayor.cat)}${I.mayor.sub?" › "+esc(I.mayor.sub):""}${I.mayor.nota?" · "+esc(I.mayor.nota):""} (${fmtF(I.mayor.fecha)})</p>`:""}</div>`;
 }
-function htmlConsejos(C){return `<div class="tag">Consejos para ti</div><div class="card">${C.map(x=>`<div class="tip"><b>${x.ic} ${esc(x.t)}</b><span class="small muted">${esc(x.x)}</span></div>`).join("")}</div>`}
+function htmlConsejos(C){return `<div class="tag">Consejos para ti</div>${C.map((x,i)=>htmlTipCard(x,i)).join("")}<button class="btn sec" style="margin:0 0 12px" data-act="ver-consejos">Ver todos los consejos</button>`}
 
 /* ===================== Fotos de facturas ===================== */
 const FOTOS={
@@ -2268,6 +2337,168 @@ async function exportarPdfRenta(compartir){
   const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i)&255;
   try{const dl=await window.claude?.use?.("downloads");if(dl){await dl.save({filename:nombre,data:bytes});toast("PDF descargado ✓");return}}catch(e){if(e&&e.code==="declined")return}
   try{const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.click();toast("Abriendo el PDF…")}catch(e){toast("No se pudo exportar el PDF aquí")}
+}
+
+/* ===================== Consejos ampliados ===================== */
+const TIPO_IC={logro:"🏆",alerta:"⚠️",info:"💡",habito:"🌱"};
+const TIPO_N={logro:"Logro",alerta:"Atención",info:"Dato",habito:"Hábito"};
+function tipoDeIcono(ic){return ({"🛑":"alerta","⚠️":"alerta","📈":"alerta","🐜":"alerta","💸":"alerta","💳":"alerta","📅":"habito","📺":"habito","🔎":"info","🛟":"habito","💵":"habito","🌟":"logro","✅":"logro","🧠":"logro","👍":"logro"})[ic]||"info"}
+const BIBLIOTECA=[
+ ["🛒","Haz lista antes del mercado","Compra solo lo que está en la lista. Ir con hambre o sin lista sube la cuenta entre 10% y 20%.","mercado"],
+ ["📵","Saca las tarjetas guardadas de las apps","Rappi, Amazon, Mercado Libre: si tienes que escribir la tarjeta cada vez, compras menos por impulso.","tarjetas"],
+ ["⏳","Regla de las 48 horas","Todo lo que no sea necesario va a la lista de 48 horas. Si a los dos días lo sigues queriendo, lo piensas con calma.","impulso"],
+ ["📅","Paga las deudas el día que llega el sueldo","La plata que espera en la cuenta es la que se gasta. Pagar primero es la forma más fácil de cumplir el plan.","deudas"],
+ ["🍱","Cocina para varios días","Preparar almuerzos el domingo reduce el gasto de trabajo y de domicilios entre semana.","comida"],
+ ["☕","Los cafés pequeños suman","Un café de $6.000 al día son unos $130.000 al mes. No hay que dejarlo, pero sí elegir cuándo vale la pena.","hormiga"],
+ ["🔁","Revisa tus suscripciones cada 3 meses","Si no la usaste en el último mes, pausarla no te cuesta nada y puedes volver cuando quieras.","suscripciones"],
+ ["❄️","Método avalancha","Pagar primero la deuda con la tasa más alta es lo que menos intereses te cobra en total. Es el orden que usa tu plan.","deudas"],
+ ["⛄","Método bola de nieve","Cerrar primero la deuda más pequeña da motivación. Si te cuesta seguir el plan, cerrar una tarjeta pronto ayuda mucho.","deudas"],
+ ["🧾","Pide factura electrónica con tu cédula","Además de servirte para la renta, te deja un registro de cada compra grande.","renta"],
+ ["💵","Usa efectivo para salidas","Llevar un monto fijo en efectivo para un plan pone un tope natural: cuando se acaba, se acaba.","salidas"],
+ ["🎯","Ponle nombre a tu meta","\"Libre de tarjetas en septiembre\" motiva más que \"pagar deudas\". Mira tu fecha libre cada semana.","motivacion"],
+ ["📲","Anota el gasto apenas pagues","Lo que no se anota en el momento se olvida. Diez segundos ahora te ahorran sorpresas a fin de mes.","habito"],
+ ["🛑","No uses la tarjeta para \"lo pago luego\"","Una compra con tarjeta es plata del mes siguiente que ya gastaste. Si no puedes pagarla hoy, espera.","tarjetas"],
+ ["🧮","Los domicilios cuestan más de lo que parece","Entre recargo, propina y precios más altos, un domicilio sale 30% a 50% más caro que ir o cocinar.","comida"],
+ ["🛟","Primero un mes de gastos fijos en el fondo","Con un mes de arriendo y servicios guardado, un imprevisto deja de ser una emergencia de tarjeta.","fondo"],
+ ["📆","Los fines de semana son de mayor riesgo","Planea el fin de semana con un monto fijo: ahí se van los gastos que no estaban en el plan.","salidas"],
+ ["🎁","Regalos con tope","Define cuánto vas a gastar en regalos antes de diciembre y cumpleaños. Sin tope, se va el doble.","regalos"],
+ ["🏷️","Compara precio por unidad","El paquete grande no siempre es más barato. Mira el precio por gramo o por unidad en la etiqueta.","mercado"],
+ ["🥦","Compra frutas y verduras en plaza","Suelen salir más baratas y frescas que en supermercado, sobre todo comprando por semana.","mercado"],
+ ["🔋","Desconecta lo que no usas","Cargadores, televisores en espera y luces encendidas suben el recibo de energía mes a mes.","servicios"],
+ ["📞","Revisa tu plan de celular","Si te sobran gigas cada mes, un plan más pequeño ahorra sin que lo notes.","servicios"],
+ ["🏦","Pregunta por la tasa de tu tarjeta","A veces el banco ofrece compra de cartera o una tasa menor si la pides. Cada punto menos son miles de pesos al mes.","deudas"],
+ ["✂️","Cancela tarjetas que ya pagaste","Una tarjeta en cero que sigues teniendo es una tentación. Si no la necesitas, ciérrala al terminar de pagarla.","tarjetas"],
+ ["📈","La prima no es plata extra para gastar","Usa la mayor parte de la prima para deudas o el fondo. Tu plan ya cuenta con el 80% para abonar.","prima"],
+ ["🧠","Pregúntate: ¿lo necesito o lo quiero?","Las dos están bien, pero saber cuál es te ayuda a decidir si cabe en el presupuesto de esta semana.","impulso"],
+ ["🛍️","Compra en la temporada, no en el antojo","Ropa, tecnología y regalos tienen temporadas de descuento. Lo que no es urgente puede esperar a una de ellas.","impulso"],
+ ["🍳","Desayuna en casa","Desayunar fuera todos los días puede costar más de $200.000 al mes.","comida"],
+ ["🚌","Combina transporte","Didi o Uber para todo suma rápido. Usarlos solo de noche o con prisa reduce mucho el gasto de movilidad.","transporte"],
+ ["📊","Mira tu informe cada domingo","Cinco minutos a la semana para ver en qué se te fue la plata vale más que una revisión larga a fin de mes.","habito"],
+ ["🧺","Haz una lista de \"no compras\"","Escribe lo que no vas a comprar este mes (ropa, gadgets…). Tenerlo escrito ayuda a decir que no.","impulso"],
+ ["🤝","Cuéntale a alguien tu meta","Decirle a alguien de confianza que estás saliendo de deudas hace más fácil cumplir y decir no a planes caros.","motivacion"],
+ ["🎉","Celebra cada tarjeta cerrada","Cerrar una deuda merece celebrarse con algo pequeño que no sea a crédito. Mantiene la motivación.","motivacion"],
+ ["💤","Evita comprar de noche","Las compras por impulso aumentan tarde en la noche. Si es de madrugada, mándalo a la lista de 48 horas.","impulso"],
+ ["🧴","Marca blanca en aseo","En productos de aseo y despensa, la marca del supermercado suele costar 20% a 30% menos.","mercado"],
+ ["📦","Agrupa tus compras en línea","Varias compras pequeñas pagan varios envíos. Agrupar ahorra y te deja pensar cada compra.","impulso"],
+ ["🗓️","Anota tus fechas de corte","Saber cuándo corta cada tarjeta te ayuda a no pagar intereses de más y a planear los pagos.","deudas"],
+ ["💰","Paga más que el mínimo","El mínimo casi solo paga intereses. Todo peso extra va directo a bajar lo que debes.","deudas"],
+ ["🏃","Busca planes gratis","Parques, ciclovía, eventos culturales: un fin de semana sin gastar también puede ser un buen plan.","salidas"],
+ ["🔒","Bloquea la tarjeta desde la app del banco","Si la bloqueas y solo la activas cuando la necesitas, cortas las compras por impulso.","tarjetas"]
+];
+function consejoDelDia(){const d=new Date();const n=Math.floor((d-new Date(d.getFullYear(),0,0))/86400000);const t=BIBLIOTECA[n%BIBLIOTECA.length];return {imp:5,ic:t[0],t:t[1],x:t[2],tipo:"habito",dia:true}}
+function rangoMesAnterior(ini,fin){
+  // si el rango es "este mes hasta hoy", comparar con el mismo tramo del mes anterior
+  if(ini.slice(8)==="01"&&ini.slice(0,7)===fin.slice(0,7)){const pm=mesAnt(ini.slice(0,7));const ult=new Date(+pm.slice(0,4),+pm.slice(5),0).getDate();return [pm+"-01",pm+"-"+pad(Math.min(+fin.slice(8),ult))]}
+  return rangoAnterior(ini,fin);
+}
+function sinFijo(gs){return gs.filter(g=>!g.fijo)}
+function consejosNuevos(R,Rp,D,I){
+  const c=[];const add=(imp,tipo,ic,t,x)=>c.push({imp,tipo,ic,t,x});const pct=(a,b)=>b>0?Math.round(Math.abs(a-b)/b*100):0;
+  const cC=sinFijo(R.cred).reduce((a,g)=>a+g.monto,0),pC=sinFijo(Rp.cred).reduce((a,g)=>a+g.monto,0);
+  // tarjeta vs período anterior
+  if(cC===0&&pC>0)add(96,"logro","🏆","Cero compras con tarjeta en este período",`En el período anterior compraste ${$$(pC)} con tarjeta. Sigue así: cada mes sin tarjeta es un mes en que la deuda solo baja.`);
+  else if(cC>0&&pC>0&&cC<pC)add(88,"logro","📉",`Usaste la tarjeta ${pct(cC,pC)}% menos que en el período anterior`,`${$$(cC)} frente a ${$$(pC)}. Vas en la dirección correcta; la meta es llegar a cero.`);
+  else if(cC>pC&&pC>0)add(93,"alerta","📈",`Usaste la tarjeta ${pct(cC,pC)}% más que en el período anterior`,`${$$(cC)} frente a ${$$(pC)}. Revisa qué compraste con tarjeta y si podía esperar a la lista de 48 horas.`);
+  else if(cC>0&&pC===0)add(94,"alerta","🔁","Volviste a usar la tarjeta",`En el período anterior no la usaste y en este van ${$$(cC)}. Una compra no daña el plan; que se vuelva costumbre sí.`);
+  else if(cC===0&&pC===0&&(R.dias>=7))add(62,"logro","💪","Dos períodos seguidos sin compras con tarjeta","Tu deuda solo baja. Este es el hábito que te va a sacar de deudas.");
+  // racha
+  const r=racha();const metas=[7,15,30,60,90,180,365];const sig=metas.find(m=>m>r);const hecha=[...metas].reverse().find(m=>r>=m);
+  if(hecha)add(70,"logro","🔥",`${r} días sin usar crédito`,`Superaste la meta de ${hecha} días.${sig?` La siguiente es ${sig}: te faltan ${sig-r}.`:""}`);
+  else if(r>=3)add(35,"info","🔥",`Llevas ${r} días sin usar crédito`,`Te faltan ${7-r} para completar tu primera semana.`);
+  // día a día vs anterior
+  if(Rp.diaDia>0&&R.diaDia>0){const v=(R.diaDia-Rp.diaDia)/Rp.diaDia;if(v<=-0.1)add(66,"logro","🥗",`Gastaste ${pct(R.diaDia,Rp.diaDia)}% menos en el día a día`,`${$$(R.diaDia)} frente a ${$$(Rp.diaDia)} en el mismo tramo del período anterior.`);else if(v>=0.15)add(78,"alerta","🧾",`Tu día a día subió ${pct(R.diaDia,Rp.diaDia)}%`,`${$$(R.diaDia)} frente a ${$$(Rp.diaDia)}. Mira en "En qué se te va más" qué subcategoría empujó la subida.`)}
+  // categoría que más bajó
+  {let mejor=null;for(const [k,v] of Object.entries(Rp.porCat)){const a=(R.porCat[k]||{total:0}).total;const d=v.total-a;if(v.total>=30000&&d>=15000&&(!mejor||d>mejor.d))mejor={k,d,p:pct(a,v.total)}}if(mejor)add(58,"logro","✂️",mejor.p>=100?`No gastaste nada en ${mejor.k}`:`Bajaste ${mejor.p}% en ${mejor.k}`,mejor.p>=100?`En el período anterior fueron ${$$(mejor.d)}. Esa plata queda para tus deudas o el fondo.`:`Son ${$$(mejor.d)} menos que en el período anterior. Esa plata queda para tus deudas o el fondo.`)}
+  // hormiga vs anterior
+  {const h0=Rp.gastos.filter(g=>!g.ajuste&&g.monto<=15000).reduce((a,g)=>a+g.monto,0),h1=I.hormiga.t;if(h0>=40000&&h1<h0*0.8)add(48,"logro","🐜",h1===0?"Cero gastos hormiga en este período":`Gastos hormiga ${pct(h1,h0)}% más bajos`,`${$$(h1)} frente a ${$$(h0)} en el período anterior. Los gastos pequeños son los más difíciles de controlar: buen trabajo.`)}
+  // deudas
+  if(D.tIni>0&&D.tFin<D.tIni-1000)add(64,"logro","⬇️",`Tu deuda bajó ${$$(D.tIni-D.tFin)} en este período`,`Pasó de ${$$(D.tIni)} a ${$$(D.tFin)}.`);
+  {const vivas=D.filas.filter(f=>!f.fut&&f.sF>1).sort((a,b)=>a.sF-b.sF);const v=vivas[0];if(v){if(v.sF<=350000)add(82,"logro","🎯",`¡${v.d.n} está a un pago de cerrarse!`,`Le faltan unos ${$$(v.sF)}. Cerrarla libera su cuota para la siguiente deuda.`);else if(v.cierre)add(50,"info","🎯",`La próxima en cerrarse es ${v.d.n}`,`Le faltan ${$$(v.sF)} y con el plan se cierra en ${mesNombre(v.cierre.y,v.cierre.m)}.`)}}
+  {const a=Math.round(D.avance*100);const hito=[75,50,25,10].find(h=>a>=h);if(hito)add(55,"logro","🏅",`Ya pagaste el ${a}% de tu deuda`,`Superaste el ${hito}% desde agosto. ${hito<50?"Lo más difícil es el comienzo y ya lo pasaste.":"Ya vas en la segunda mitad."}`)}
+  // fondo
+  {const f=fondoSaldo(),meta=totalFijosTodos();if(meta>0){if(f>=meta)add(45,"logro","🛟","Tu fondo ya cubre un mes de gastos fijos",`Tienes ${$$(f)}. La siguiente meta es tres meses (${$$(meta*3)}).`);else if(S.config.fondoMensual>0){const m=Math.ceil((meta-f)/S.config.fondoMensual);add(32,"info","🛟",`Tu fondo va en el ${Math.round(f/meta*100)}% de un mes de fijos`,`Con ${$$(S.config.fondoMensual)} al mes llegas en unos ${m} ${m===1?"mes":"meses"}.`)}}}
+  // fin de semana vs entre semana
+  {let fs=0,es=0,nfs=0,nes=0;const d=parseD(R.ini);for(let i=0;i<(R.diasEf||R.dias);i++){const w=d.getDay();if(w===0||w===6)nfs++;else nes++;d.setDate(d.getDate()+1)}for(const g of R.gastos){if(g.ajuste||g.medio==="credito")continue;const w=parseD(g.fecha).getDay();if(w===0||w===6)fs+=g.monto;else es+=g.monto}
+   if(nfs&&nes){const a=fs/nfs,b=es/nes;if(b>0&&a>b*1.8&&a>40000)add(52,"habito","📆",`Los fines de semana gastas ${(a/b).toFixed(1)} veces más por día`,`${$$(a)} por día el fin de semana frente a ${$$(b)} entre semana. Ponle un tope al fin de semana antes de que empiece.`)}}
+  // domicilios y restaurantes
+  {const t=R.gastos.filter(g=>!g.ajuste&&/domicilio|restaurant|rappi|comida r[aá]pida/i.test((g.sub||"")+" "+(g.nota||""))).reduce((a,g)=>a+g.monto,0);if(I.tot>0&&t>I.tot*0.15&&t>60000)add(54,"habito","🛵",`Domicilios y restaurantes: ${Math.round(t/I.tot*100)}% de tus gastos`,`Van ${$$(t)}. Cocinar dos o tres veces más por semana puede bajar esto a la mitad.`)}
+  // facturas
+  {const grandes=R.gastos.filter(g=>!g.ajuste&&g.monto>=50000&&g.medio!=="efectivo");const conF=grandes.filter(g=>g.fe).length;
+   if(grandes.length>=3&&conF/grandes.length<0.3)add(30,"habito","🧾",`Solo ${conF} de ${grandes.length} compras grandes tienen factura a tu nombre`,"Pide factura electrónica con tu cédula y márcala en la app: suma para la deducción del 1% en la renta.");
+   else if(conF>=3)add(28,"logro","🧾",`${conF} compras con factura electrónica a tu nombre`,"Van sumando para la deducción del 1%. Revisa el resumen en Ajustes › Renta.")}
+  // subcategorías
+  {const gs=R.gastos.filter(g=>!g.ajuste&&!g.fijo);const sin=gs.filter(g=>!g.sub&&subsDe(g.cat).length).length;if(gs.length>=8&&sin/gs.length>0.4)add(26,"habito","🏷️",`${Math.round(sin/gs.length*100)}% de tus gastos no tiene subcategoría`,"Con un toque más al anotar, los informes te dicen exactamente en qué se te va la plata.")}
+  // días sin gastar
+  if(I.diasSin>=3)add(36,"logro","🌿",`${I.diasSin} días sin gastar`,"Los días sin gastar son los que más ayudan a que la semana alcance.");
+  // ticket promedio
+  {const nP=Rp.gastos.filter(g=>!g.ajuste).length,tP=Rp.gastos.filter(g=>!g.ajuste).reduce((a,g)=>a+g.monto,0);if(nP>=5&&I.n>=5){const a=I.ticket,b=tP/nP;if(a>b*1.25)add(34,"info","🧮",`Tu compra promedio subió ${pct(a,b)}%`,`${$$(a)} por compra frente a ${$$(b)}. Puede ser por precios más altos o por compras más grandes.`)}}
+  // ingresos extra
+  if(R.tExtras>0)add(57,"habito","💰",`Entraron ${$$(R.tExtras)} extra`,`Si destinas el 80% a deudas o al fondo, tu fecha libre se adelanta. Inicio ya te dice cuánto abonar.`);
+  // vencimientos próximos con pagos pendientes
+  if(D.plan){const hoyD=new Date().getDate();for(const x of D.plan){const falta=x.meta-x.pag;const v=num(x.d.vence);if(falta>=1000&&v>=hoyD&&v-hoyD<=5)add(97,"alerta","⏰",`${x.d.n} vence ${v===hoyD?"hoy":v-hoyD===1?"mañana":"en "+(v-hoyD)+" días"}`,`Falta pagar ${$$(falta)} según el plan. Pagar a tiempo evita intereses de mora y reportes.`)}}
+  // suscripciones con tarjeta
+  if(totalFijosTarjeta()>0)add(22,"info","💳",`${$$(totalFijosTarjeta())} al mes en suscripciones con tarjeta`,"Se pagan con la tarjeta el mes siguiente y no rompen tu racha, pero sí suman a la deuda mientras la tengas.");
+  return c;
+}
+function consejosTodos(R,D,I){
+  const [pi,pf]=rangoMesAnterior(R.ini,R.fin);const Rp=datosInforme(pi,pf);
+  const base=consejosBase(R,D,I).map(x=>Object.assign({tipo:tipoDeIcono(x.ic)},x));
+  const nuevos=consejosNuevos(R,Rp,D,I);
+  // evitar duplicados de tema (la versión nueva manda)
+  const temas=new Set(nuevos.map(x=>x.ic));const todo=[...nuevos.filter(x=>!(x.ic==="🛟"&&base.some(b=>b.ic==="🛟"))),...base.filter(x=>!(x.ic==="🐜"&&temas.has("🐜"))&&!(x.ic==="🧾"&&temas.has("🧾")))];
+  return todo.sort((a,b)=>b.imp-a.imp);
+}
+let _memoCons=null;
+function consejosHoy(){
+  const k=_verEstado+"|"+hoy();if(_memoCons&&_memoCons.k===k)return _memoCons.v;const v=consejosHoyCalc();_memoCons={k,v};return v}
+function consejosHoyCalc(){
+  const ini=hoy().slice(0,7)+"-01",fin=hoy();const R=datosInforme(ini,fin);const D=datosDeudas(R),I=indicadores(R);
+  return consejosTodos(R,D,I);
+}
+let filtroConsejos="todos",_carT=null;
+function htmlTipCard(x,i){return `<div class="tipc t-${x.tipo}" style="--i:${i||0}"><div class="tipc-ic">${x.ic}</div><div style="min-width:0"><span class="tipc-tag">${x.dia?"Consejo del día":TIPO_N[x.tipo]||"Dato"}</span><b>${esc(x.t)}</b><p>${esc(x.x)}</p></div></div>`}
+function carruselConsejos(){
+  let C;try{C=consejosHoy()}catch(e){C=[]}
+  const top=C.filter(x=>x.tipo!=="habito").slice(0,5).concat(C.filter(x=>x.tipo==="habito").slice(0,1));top.push(consejoDelDia());
+  return `<div class="card" data-sec="consejos" style="padding-bottom:12px"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">Consejos para ti</h2><button class="mini" data-act="ver-consejos">Ver todos (${C.length+BIBLIOTECA.length})</button></div>
+   <div class="carrusel" id="carrusel">${top.map((x,i)=>`<div class="slide">${htmlTipCard(x,0)}</div>`).join("")}</div>
+   <div class="puntos" id="puntos">${top.map((x,i)=>`<i class="${i===0?"on":""} t-${x.tipo}"></i>`).join("")}</div></div>`;
+}
+function iniciarCarrusel(){
+  clearInterval(_carT);const c=document.getElementById("carrusel");if(!c)return;const pts=[...document.querySelectorAll("#puntos i")];
+  const marcar=()=>{const i=Math.round(c.scrollLeft/c.clientWidth);pts.forEach((p,j)=>p.classList.toggle("on",j===i));c.querySelectorAll(".slide").forEach((s,j)=>s.classList.toggle("activa",j===i))};
+  c.addEventListener("scroll",()=>{clearTimeout(c._t);c._t=setTimeout(marcar,60)},{passive:true});marcar();
+  let pausa=0;c.addEventListener("touchstart",()=>{pausa=Date.now()},{passive:true});
+  if(nivelAnim()==="apagada")return;
+  _carT=setInterval(()=>{if(!document.body.contains(c)){clearInterval(_carT);return}if(Date.now()-pausa<9000||document.hidden)return;const n=pts.length;const i=Math.round(c.scrollLeft/c.clientWidth);c.scrollTo({left:((i+1)%n)*c.clientWidth,behavior:"smooth"})},7000);
+}
+function vConsejos(){
+  let C;try{C=consejosHoy()}catch(e){C=[]}
+  const lib=BIBLIOTECA.map(t=>({ic:t[0],t:t[1],x:t[2],tipo:"habito",tema:t[3],lib:true}));
+  const cuenta=k=>k==="todos"?C.length:k==="biblioteca"?lib.length:C.filter(x=>x.tipo===k).length;
+  const lista=filtroConsejos==="biblioteca"?lib:filtroConsejos==="todos"?C:C.filter(x=>x.tipo===filtroConsejos);
+  let h=`<div class="card"><h2>Tus consejos de ${nomMes(hoy().slice(0,7))}</h2><p class="small muted" style="margin:0">Se calculan con lo que has anotado este mes, comparado con el mismo tramo del mes anterior. Cambian a medida que anotas.</p>
+   <div class="chips">${[["todos","Todos"],["logro","Logros"],["alerta","Atención"],["info","Datos"],["habito","Hábitos"],["biblioteca","Biblioteca"]].map(([k,l])=>`<button data-act="filtro-consejos" data-k="${k}" class="${filtroConsejos===k?"on":""}">${l} · ${cuenta(k)}</button>`).join("")}</div></div>`;
+  if(filtroConsejos==="todos")h+=htmlTipCard(consejoDelDia(),0);
+  h+=lista.length?lista.map((x,i)=>htmlTipCard(x,i)).join(""):`<div class="card"><p class="small muted" style="margin:0">Nada por aquí todavía. Sigue anotando tus gastos y aparecerán.</p></div>`;
+  return h;
+}
+function consejoSemana(W){
+  if(!W||W.pres<=0)return "";const d=new Date();const pasados=Math.max(1,((d.getDay()+6)%7)+1);const ritmo=W.pres*pasados/7;
+  let x;if(W.gastado>ritmo*1.15)x={tipo:"alerta",ic:"🏃",t:`Vas ${Math.round((W.gastado/ritmo-1)*100)}% por encima del ritmo de la semana`,x:`A esta altura lo esperado eran ${$$(ritmo)} y llevas ${$$(W.gastado)}. Para cerrar bien, quedan ${$$(Math.max(0,W.queda))} para ${W.diasRest} ${W.diasRest===1?"día":"días"}.`};
+  else if(W.gastado<ritmo*0.85&&pasados>=2)x={tipo:"logro",ic:"🐢",t:"Vas por debajo del ritmo de la semana",x:`Llevas ${$$(W.gastado)} de los ${$$(ritmo)} esperados a esta altura. Lo que sobre queda para tus deudas o el fondo.`};
+  else{const b=consejoDelDia();x=b}
+  return htmlTipCard(x,0);
+}
+function comparaMes(mk){
+  if(mk!==hoy().slice(0,7))return "";
+  const ini=mk+"-01",fin=hoy();const [pi,pf]=rangoMesAnterior(ini,fin);const R=datosInforme(ini,fin),Rp=datosInforme(pi,pf);
+  const cC=sinFijo(R.cred).reduce((a,g)=>a+g.monto,0),pC=sinFijo(Rp.cred).reduce((a,g)=>a+g.monto,0);
+  const filas=[["Compras con tarjeta",cC,pC],["Día a día",R.diaDia,Rp.diaDia],["Total gastado",R.tCash,Rp.tCash],["Pagado a deudas",R.tPagos,Rp.tPagos,true]];
+  return `<div class="tag">Este mes vs ${nomMes(mesAnt(mk))} (al día ${+fin.slice(8)})</div><div class="card">${filas.map(([l,a,b,bueno])=>{const max=Math.max(a,b,1);const sube=a>b;const ok=bueno?sube||a===b:!sube;const pc=b>0?Math.round((a-b)/b*100):(a>0?100:0);
+    return `<div style="margin:8px 0 12px"><div class="row small"><span>${l}</span><span class="num" style="color:${a===b?"var(--muted)":ok?"var(--ok)":"var(--bad)"}">${a===b||Math.abs(pc)<1?"≈ igual":(sube?"▲ ":"▼ ")+Math.abs(pc)+"%"}</span></div>
+     <div class="cmpbar"><i class="ahora ${ok?"":"mal"}" style="width:${a/max*100}%"></i></div><div class="cmpbar"><i class="antes" style="width:${b/max*100}%"></i></div>
+     <div class="row small muted"><span>Este mes ${$$(a)}</span><span>${nomMes(mesAnt(mk))} ${$$(b)}</span></div></div>`}).join("")}</div>`;
 }
 
 /* ===================== Arranque ===================== */
