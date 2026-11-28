@@ -916,6 +916,15 @@ function vInicio(){
   return h;
 }
 
+function calcExtracto(){const v=id=>(document.getElementById(id)||{}).value||"";const id=v("s-deuda");const total=num(v("s-saldo"));const corte=v("s-corte")||hoy();
+  const pagosPost=S.pagos.filter(p=>p.deuda===id&&!p.previo&&p.fecha>corte).reduce((a,p)=>a+p.monto,0);
+  const comprasPost=S.gastos.filter(g=>g.medio==="credito"&&g.deuda===id&&g.fecha>corte).reduce((a,g)=>a+g.monto,0);
+  return {id,total,corte,pagosPost,comprasPost,nuevo:Math.max(0,total-pagosPost+comprasPost),antes:saldoActual(id),min:num(v("s-min"))}}
+function prevExtracto(){const E=calcExtracto();if(!E.id)return "";if(!(E.total>0))return "Escribe el pago total y te muestro cómo queda el saldo.";
+  const dif=E.nuevo-E.antes;const d=deuda(E.id);let minTxt="";
+  if(E.min>0){try{const P=proyeccion();const r=P.este&&P.este.r[E.id];const mApp=r?Math.round(r.min):0;if(mApp>0){const dd=E.min-mApp;minTxt=`<br>Pago mínimo: el banco dice ${$$(E.min)} y la app calculaba ${$$(mApp)}${Math.abs(dd)>mApp*0.05?` (${dd>0?"+":"−"}${$$(Math.abs(dd))}). Si se repite, revisa la cuota fija a capital y el seguro en Ajustes › Mis deudas.`:" ✓"}`}}catch(e){}}
+  return `Pago total ${$$(E.total)}${E.pagosPost?` − pagos después del corte ${$$(E.pagosPost)}`:""}${E.comprasPost?` + compras después del corte ${$$(E.comprasPost)}`:""} = <b>saldo nuevo ${$$(E.nuevo)}</b>.<br>
+   ${Math.abs(dif)<1000?"Coincide con lo que estimaba la app ✓":dif>0?`El banco cobró ${$$(dif)} más de lo que la app estimaba (intereses, seguro o comisiones que la app no ve). Con esto se corrige el plan.`:`Es ${$$(-dif)} menos de lo que estimaba la app: el plan se ajusta a favor.`}${minTxt}`}
 function vPagos(){
   const now=hoy();
   let h=`<div class="card"><h2>Registrar un pago a tarjeta</h2>
@@ -924,10 +933,12 @@ function vPagos(){
     <label>Fecha</label><input id="p-fecha" type="date" value="${now}">
     <label>Nota (opcional)</label><input id="p-nota" placeholder="Ej. mínimo + abono a capital">
     <button class="btn" data-act="add-pago">Guardar pago</button></div>`;
-  h+=`<div class="card"><h2>Actualizar con el extracto</h2><p class="small muted" style="margin:0 0 6px">Cuando te llegue el extracto, escribe aquí el "pago total" que dice el banco <b>menos lo que ya pagaste después del corte</b>. Esto corrige los intereses que la app no ve.</p>
-    <label>Tarjeta</label><select id="s-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)} (hoy ${$$(saldoActual(d.id))})</option>`).join("")}</select>
-    <label>Saldo real</label><input id="s-saldo" inputmode="numeric" placeholder="Saldo según el banco">
-    <button class="btn sec" data-act="add-saldo">Actualizar saldo</button></div>`;
+  h+=`<div class="card" id="extracto"><h2>📄 Llegó el extracto</h2><p class="small muted" style="margin:0 0 6px">Copia del extracto el <b>pago total</b> (o "saldo total") y la <b>fecha de corte</b>. La app descuenta sola lo que pagaste y suma lo que compraste después del corte.</p>
+    <label>Tarjeta</label><select id="s-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)} (la app estima ${$$(saldoActual(d.id))})</option>`).join("")}</select>
+    <div class="grid2"><div><label>Pago total del extracto</label><input id="s-saldo" inputmode="numeric" placeholder="Ej. 6.480.000"></div><div><label>Fecha de corte</label><input id="s-corte" type="date" value="${hoy(new Date(Date.now()-5*864e5))}" max="${hoy()}"></div></div>
+    <label>Pago mínimo del extracto (opcional)</label><input id="s-min" inputmode="numeric" placeholder="Para compararlo con lo que calcula la app">
+    <div class="note small" id="s-prev" style="margin-top:10px">${prevExtracto()}</div>
+    <button class="btn" data-act="add-saldo">Actualizar saldo</button></div>`;
   const pagos=[...S.pagos].sort((a,b)=>a.fecha<b.fecha?1:-1);
   h+=`<div class="tag">Historial de pagos</div><div class="card list">`;
   if(!pagos.length)h+=`<div class="muted small">Todavía no hay pagos registrados.</div>`;
@@ -1321,9 +1332,10 @@ function abrirModal(html){document.getElementById("sheet").innerHTML=html;docume
 function cerrarModal(){document.getElementById("modal").classList.remove("show")}
 document.addEventListener("change",e=>{const _t=e.target;if(_t&&["r-cat","r-sub","eg-cat","eg-sub"].includes(_t.id)){if(_t.value==="__nueva__"||_t.value==="__nsub__"){mostrarCrear(_t);return}document.getElementById("crear-"+_t.id)?.remove();_t.dataset.prev=_t.value}
   if(_t&&/^mt-/.test(_t.id||"")){leerFormMeta();const c=document.getElementById("mt-calc");if(c)c.innerHTML=calcMetaTxt()}
+  if(_t&&["s-deuda","s-corte"].includes(_t.id)){const pv=document.getElementById("s-prev");if(pv)pv.innerHTML=prevExtracto()}
   if(_t&&_t.id==="pres-dia"){presCfg().diaPresupuesto=+_t.value;guardar();toast("Te aviso cada "+_t.value+" del mes");return}
   if(e.target&&e.target.id==="r-cat")llenarRSub();if(e.target&&e.target.id==="renta-uvt"){const v=num(e.target.value);if(v>1000){rentaCfg().uvt[rentaAnio]=v;guardar()}}if(e.target&&e.target.id==="eg-cat")refrescarEditor();if(e.target&&e.target.id==="ce-vol"){cel().volumen=Number(e.target.value);guardar();sonar("normal")}});
-document.addEventListener("input",e=>{if(e.target.id&&/^mt-/.test(e.target.id)){leerFormMeta();const c=document.getElementById("mt-calc");if(c)c.innerHTML=calcMetaTxt();return}if(e.target.matches&&e.target.matches("[data-pres]")){leerPresDraft();clearTimeout(refrescarImpacto._t);refrescarImpacto._t=setTimeout(refrescarImpacto,250);return}if(e.target.closest&&e.target.closest("#ndform"))previewDeuda();if(e.target.matches("[data-ps]")){let t=0;document.querySelectorAll('[data-ps="v"]').forEach(i=>t+=num(i.value));const el=document.getElementById("ps-total");if(el)el.textContent=$$(t)+" por semana · "+$$(t*S.config.semanas)+" al mes"}});
+document.addEventListener("input",e=>{if(["s-saldo","s-min"].includes(e.target.id)){const pv=document.getElementById("s-prev");if(pv)pv.innerHTML=prevExtracto()}if(e.target.id&&/^mt-/.test(e.target.id)){leerFormMeta();const c=document.getElementById("mt-calc");if(c)c.innerHTML=calcMetaTxt();return}if(e.target.matches&&e.target.matches("[data-pres]")){leerPresDraft();clearTimeout(refrescarImpacto._t);refrescarImpacto._t=setTimeout(refrescarImpacto,250);return}if(e.target.closest&&e.target.closest("#ndform"))previewDeuda();if(e.target.matches("[data-ps]")){let t=0;document.querySelectorAll('[data-ps="v"]').forEach(i=>t+=num(i.value));const el=document.getElementById("ps-total");if(el)el.textContent=$$(t)+" por semana · "+$$(t*S.config.semanas)+" al mes"}});
 document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="modal"){if(psBackup){S.config.semanales=psBackup;psBackup=null}cerrarModal()}});
 
 let medio="debito";
@@ -1508,8 +1520,10 @@ document.addEventListener("click",async e=>{
     case "pago-rapido": tab="pagos";render();document.getElementById("p-deuda").value=a.dataset.deuda;document.getElementById("p-monto").value=a.dataset.monto;document.getElementById("p-monto").focus();break;
     case "add-pago":{const m=num(val("p-monto"));if(m<=0)return toast("Escribe el monto");const _dd=val("p-deuda"),_antes=saldoActual(_dd);setTimeout(()=>celebrarPago(_dd,_antes),60);S.pagos.push({id:uid(),ts:Date.now(),fecha:val("p-fecha")||hoy(),deuda:val("p-deuda"),monto:m,nota:val("p-nota")||""});guardar();toast("Pago guardado ✓");break}
     case "del-pago": marcarBorrado(a.dataset.id);S.pagos=S.pagos.filter(p=>p.id!==a.dataset.id);guardar();toast("Pago borrado");break;
-    case "add-saldo":{const m=num(val("s-saldo"));if(!val("s-saldo"))return toast("Escribe el saldo");S.saldos.push({id:uid(),ts:Date.now(),fecha:hoy(),deuda:val("s-deuda"),saldo:m,nota:"Actualizado desde extracto"});
-      guardar();toast("Saldo actualizado ✓");break}
+    case "add-saldo":{if(!val("s-saldo"))return toast("Escribe el pago total del extracto");const E=calcExtracto();if(E.corte>hoy())return toast("La fecha de corte no puede ser futura");
+      if(E.total>20000000&&!confirm(`¿El pago total es ${$$(E.total)}?`))break;
+      S.saldos.push({id:uid(),ts:Date.now(),fecha:hoy(),deuda:E.id,saldo:E.nuevo,nota:`Extracto con corte ${fmtF(E.corte)}: total ${$$(E.total)}`+(E.pagosPost?` − pagos ${$$(E.pagosPost)}`:"")+(E.comprasPost?` + compras ${$$(E.comprasPost)}`:""),corte:E.corte,total:E.total,minBanco:E.min||undefined});
+      const dif=E.nuevo-E.antes;guardar();toast(Math.abs(dif)<1000?"Saldo actualizado ✓ (coincidía)":`Saldo actualizado ✓ ${dif>0?"El banco cobró "+$$(dif)+" más de lo estimado":"Quedó "+$$(-dif)+" por debajo de lo estimado"}`,4000);break}
     case "sem": semOffset=Math.min(0,semOffset+Number(a.dataset.d));render();break;
     case "add-gasto":{const m=num(val("g-monto"));if(m<=0)return toast("Escribe el monto");const g={id:uid(),ts:Date.now(),fecha:val("g-fecha")||hoy(),cat:val("g-cat"),monto:m,medio,nota:val("g-nota")||""};let L0=null;if(medio==="credito"){g.deuda=val("g-deuda");g.cuotas=1;L0=proyeccion().libreEn}S.gastos.push(g);medio="debito";guardar();if(g.medio==="credito")avisoCredito(g,L0);else{toast("Gasto guardado ✓");setTimeout(()=>popTrasGasto(g),700)}break}
     case "del-gasto":{const g0=S.gastos.find(x=>x.id===a.dataset.id);if(g0&&g0.foto)FOTOS.borrar(g0.foto)} marcarBorrado(a.dataset.id);S.gastos=S.gastos.filter(g=>g.id!==a.dataset.id);guardar();toast("Gasto borrado");break;
