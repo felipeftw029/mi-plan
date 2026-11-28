@@ -617,13 +617,17 @@ function cuotasCompras(id,mkp){if(!mkp)return 0;let t=0;{const prev=mesAnt(mkp),
 function reservasMes(mk){return S.deudas.reduce((a,d)=>a+cuotasCompras(d.id,mk),0)}
 /* plata apartada hoy para cuotas de tarjeta que aún no se cobran */
 function apartadoTarjetas(){const mk=hoy().slice(0,7);let t=0;for(const g of S.gastos){if(g.medio!=="credito")continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const lib=Math.min(n,Math.max(0,difMeses(mesKey(g.fecha),mk)));t+=g.monto/n*(n-lib)}return t}
+/* pago mínimo que el banco pidió en el extracto, si ese extracto se paga en el mes mkp (corte hasta 45 días antes del vencimiento) */
+function minBancoMes(d,mkp){if(!mkp)return 0;const [y,m]=mkp.split("-").map(Number);const ult=new Date(y,m,0).getDate();const ven=hoy(new Date(y,m-1,Math.min(ult,d.vence||ult)));let r=0,ts=0;
+  for(const x of S.saldos){if(x.deuda!==d.id||!(x.minBanco>0)||!x.corte)continue;const dd=diasEntre(x.corte,ven);if(dd>0&&dd<=45&&(x.ts||0)>=ts){r=x.minBanco;ts=x.ts||0}}return r}
 function simularMes(saldos,disp,mkp){
   const orden=[...S.deudas].sort((a,b)=>a.orden-b.orden);
   const r={};let totMin=0;
   for(const d of orden){
     const s=saldos[d.id]||0;
     const int= s>0 ? s*d.tasa + d.seguro : 0;
-    const min= s>0 ? Math.min(s+int, (esPrestamo(d)?Math.max(num(d.cuota),int):(num(d.capital)+int))+cuotasCompras(d.id,mkp)) : 0;
+    let min= s>0 ? Math.min(s+int, (esPrestamo(d)?Math.max(num(d.cuota),int):(num(d.capital)+int))+cuotasCompras(d.id,mkp)) : 0;
+    const mb=minBancoMes(d,mkp);if(s>0&&mb>min)min=Math.min(s+int,mb); // nunca menos del mínimo que pidió el banco en el extracto
     r[d.id]={ini:s,int,min,extra:0};totMin+=min;
   }
   let libre=Math.max(0,disp-totMin);
@@ -922,7 +926,9 @@ function calcExtracto(){const v=id=>(document.getElementById(id)||{}).value||"";
   return {id,total,corte,pagosPost,comprasPost,nuevo:Math.max(0,total-pagosPost+comprasPost),antes:saldoActual(id),min:num(v("s-min"))}}
 function prevExtracto(){const E=calcExtracto();if(!E.id)return "";if(!(E.total>0))return "Escribe el pago total y te muestro cómo queda el saldo.";
   const dif=E.nuevo-E.antes;const d=deuda(E.id);let minTxt="";
-  if(E.min>0){try{const P=proyeccion();const r=P.este&&P.este.r[E.id];const mApp=r?Math.round(r.min):0;if(mApp>0){const dd=E.min-mApp;minTxt=`<br>Pago mínimo: el banco dice ${$$(E.min)} y la app calculaba ${$$(mApp)}${Math.abs(dd)>mApp*0.05?` (${dd>0?"+":"−"}${$$(Math.abs(dd))}). Si se repite, revisa la cuota fija a capital y el seguro en Ajustes › Mis deudas.`:" ✓"}`}}catch(e){}}
+  if(E.min>0&&d){const cand=[mkHoy(),mesSig(mkHoy()),mesSig(mesSig(mkHoy()))];const fake={...d};let mp=null;
+    for(const mk of cand){const [y,m]=mk.split("-").map(Number);const ult=new Date(y,m,0).getDate();const ven=hoy(new Date(y,m-1,Math.min(ult,d.vence||ult)));const dd=diasEntre(E.corte,ven);if(dd>0&&dd<=45){mp=mk;break}}
+    minTxt=mp?`<br>Para el pago de ${nomMes(mp)} (vence el ${d.vence}) la app nunca te sugerirá menos de ${$$(E.min)}, el mínimo del banco.`:`<br>No encontré a qué pago corresponde este extracto: revisa la fecha de corte.`}
   return `Pago total ${$$(E.total)}${E.pagosPost?` − pagos después del corte ${$$(E.pagosPost)}`:""}${E.comprasPost?` + compras después del corte ${$$(E.comprasPost)}`:""} = <b>saldo nuevo ${$$(E.nuevo)}</b>.<br>
    ${Math.abs(dif)<1000?"Coincide con lo que estimaba la app ✓":dif>0?`El banco cobró ${$$(dif)} más de lo que la app estimaba (intereses, seguro o comisiones que la app no ve). Con esto se corrige el plan.`:`Es ${$$(-dif)} menos de lo que estimaba la app: el plan se ajusta a favor.`}${minTxt}`}
 function vPagos(){
