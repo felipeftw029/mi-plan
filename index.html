@@ -2,8 +2,15 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14325c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi Plan">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Mi Plan Libre de Tarjetas</title>
 <style>
 :root{
@@ -315,6 +322,7 @@ table td,table th{padding:9px 4px}
 .an-vacio{text-align:center;font-size:44px;padding:34px 0;animation:flota 3s ease-in-out infinite}.an-vacio p{font-size:14px;color:var(--muted)}
 .an-migas{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 :root[data-anim=apagada] .an-bar i,:root[data-anim=apagada] .an-linea{animation:none}
+header{padding-top:calc(20px + env(safe-area-inset-top))}
 </style>
 </head>
 <body>
@@ -403,6 +411,8 @@ let S = null;
 let dbRef = null, saveTimer=null, saving=false, pendingSave=false, syncMode="local";
 
 const ES_APK=!!(window.Android&&window.Android.leerEstado);
+/* página web normal (GitHub Pages, navegador, tablet, iPhone): no es el APK ni la vista dentro de Claude */
+const ES_WEB=!ES_APK&&/^https?:$/.test(location.protocol)&&!window.claude&&!/claude(usercontent)?\.(ai|com)$/.test(location.hostname);
 function lsGet(){
   if(ES_APK){try{const r=window.Android.leerEstado();if(r)return JSON.parse(r)}catch(e){}}
   try{const r=localStorage.getItem(LS_KEY);return r?JSON.parse(r):null}catch(e){return null}}
@@ -424,7 +434,7 @@ function guardar(){_verEstado++;try{asegurarPresMes()}catch(e){}
   programarSync();
 }
 async function subir(){
-  if(ES_APK){if(!syncCfg().uid)setSync("Guardado en este aparato ✓");return}
+  if(ES_APK||ES_WEB){if(!syncCfg().uid)setSync(ES_WEB?"Guardado en este navegador ✓":"Guardado en este aparato ✓");else if(ES_WEB&&!navigator.onLine)setSync("Sin conexión: se sincroniza cuando vuelva");return}
   if(!dbRef){setSync("Guardado solo en este celular · haz respaldo seguido");return}
   if(saving){pendingSave=true;return}
   saving=true;setSync("Guardando…");
@@ -466,7 +476,7 @@ function migrar(o){
 }
 
 async function conectar(){
-  if(ES_APK){setSync(syncCfg().uid?"Sincronizando…":"Guardado en este aparato ✓");return}
+  if(ES_APK||ES_WEB){setSync(syncCfg().uid?"Sincronizando…":ES_WEB?"Guardado en este navegador ✓":"Guardado en este aparato ✓");return}
   try{
     const c=window.claude;
     if(!c||!c.use){setSync("Guardado solo en este celular · haz respaldo seguido");return}
@@ -1979,12 +1989,15 @@ const SYNC_KEY="planSync.v1";
 const LISTAS=["gastos","pagos","extras","ahorro","espera","saldos","deudas","metas"];
 function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY)||"{}")}catch(e){return {}}}
 function syncSet(o){try{localStorage.setItem(SYNC_KEY,JSON.stringify(o))}catch(e){}}
-function puedeSync(){return ES_APK&&!!window.Android.http}
+function puedeSync(){return (ES_APK&&!!window.Android.http)||ES_WEB}
 function marcarBorrado(id){S.borrados=S.borrados||{};S.borrados[id]=Date.now()}
 /* --- HTTP por el puente de Android (sin CORS) --- */
 const _httpPend={};let _httpN=0;
 window.__httpCb=function(id,code,etag,body){const p=_httpPend[id];if(!p)return;delete _httpPend[id];p({code,etag,body})};
 function httpReq(metodo,url,headers,cuerpo){
+  if(!ES_APK)return (async()=>{const ctl=window.AbortController?new AbortController():null;const t=setTimeout(()=>ctl&&ctl.abort(),40000);
+    try{const r=await fetch(url,{method:metodo,headers:headers||{},body:metodo==="GET"?undefined:(cuerpo||undefined),cache:"no-store",signal:ctl?ctl.signal:undefined});const body=await r.text();
+      return {code:r.status,etag:r.headers.get("ETag")||"",body}}catch(e){return {code:0,etag:"",body:String(e)}}finally{clearTimeout(t)}})();
   return new Promise(res=>{const id="h"+(++_httpN);_httpPend[id]=res;
     try{window.Android.http(id,metodo,url,JSON.stringify(headers||{}),cuerpo||"")}catch(e){delete _httpPend[id];res({code:0,etag:"",body:String(e)})}
     setTimeout(()=>{if(_httpPend[id]){delete _httpPend[id];res({code:0,etag:"",body:"timeout"})}},40000)});
@@ -2069,7 +2082,8 @@ async function sincronizar(){
       const txtRes=JSON.stringify(res), txtRem=remoto?JSON.stringify(remoto):"";
       if(txtRes!==txtRem){
         const z=await comprimir(txtRes);
-        const p=await httpReq("PUT",url,{"Content-Type":"application/json","if-match":g.etag||"null_etag"},JSON.stringify({v:1,z:z.z,d:z.d,actualizado:res.actualizado,de:navigator.userAgent.slice(0,60)}));
+        const hdr={"Content-Type":"application/json"};if(g.etag||ES_APK)hdr["if-match"]=g.etag||"null_etag";
+        const p=await httpReq("PUT",url,hdr,JSON.stringify({v:1,z:z.z,d:z.d,actualizado:res.actualizado,de:navigator.userAgent.slice(0,60)}));
         if(p.code===412)continue; // otro aparato escribió justo ahora: repetir
         if(p.code===0)throw new Error("SIN_CONEXION");
         if(p.code!==200)throw new Error(p.code===401||p.code===403?"PERMISO":"HTTP "+p.code);
@@ -2092,7 +2106,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==="visible")programarSync(0)},120000);
 /* --- pantalla de ajustes --- */
 function subSync(){
-  if(!puedeSync())return `<div class="card"><h2>Sincronización</h2><p class="small muted" style="margin:0">La sincronización entre celular y tablet funciona en la app instalada (APK). Actualízala con la última versión desde GitHub.</p></div>`;
+  if(!puedeSync())return `<div class="card"><h2>Sincronización</h2><p class="small muted" style="margin:0">Esta vista (dentro de Claude) no puede conectarse con Firebase. Usa la app instalada (APK) o la página web: <b>felipeftw029.github.io/mi-plan</b>.</p></div>`;
   const c=syncCfg();
   if(!c.apiKey||!c.dbUrl)return `<div class="card"><h2>Conectar con Firebase</h2>
     <p class="small muted" style="margin:0">Sigue la guía que te di (crear el proyecto, activar correo y contraseña, crear la base de datos y sus reglas). Al final Firebase te muestra un bloque que empieza con <b>const firebaseConfig = {</b>. Cópialo completo y pégalo aquí.</p>
@@ -3329,6 +3343,7 @@ sincronizarNotificaciones();
 if(syncCfg().uid){setSync("Sincronizando…");programarSync(600)}
 try{const _a=planRecienAplicado;asegurarPresMes();if(planRecienAplicado&&planRecienAplicado!==_a){guardar();render();setTimeout(()=>toast("Empezó tu presupuesto planificado de "+nomMes(planRecienAplicado)+" ✓",3500),900)}}catch(e){}
 popAlAbrir();
+if(ES_WEB&&"serviceWorker" in navigator){addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
 </script>
 </body>
 </html>
