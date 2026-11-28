@@ -323,6 +323,54 @@ table td,table th{padding:9px 4px}
 .an-migas{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 :root[data-anim=apagada] .an-bar i,:root[data-anim=apagada] .an-linea{animation:none}
 header{padding-top:calc(20px + env(safe-area-inset-top))}
+
+/* ===== Pantallas anchas y horizontales: barra lateral + columnas ===== */
+@media (min-width:900px), (orientation:landscape) and (min-width:600px) and (max-height:560px){
+  :root{--rail:92px}
+  body{padding-left:var(--rail)}
+  nav{top:0;bottom:0;left:0;right:auto;width:var(--rail);flex-direction:column;justify-content:center;gap:4px;padding:calc(12px + env(safe-area-inset-top)) 6px 12px calc(6px + env(safe-area-inset-left));box-shadow:1px 0 0 var(--line)}
+  nav button{flex:0 0 auto;padding:10px 2px}
+  header{padding-left:max(28px,calc((100vw - var(--rail) - 1360px)/2 + 28px));padding-right:max(28px,calc((100vw - var(--rail) - 1360px)/2 + 28px))}
+  main{max-width:1360px;padding:8px 28px 48px}
+  #view{columns:2;column-gap:20px}
+  #view>*{break-inside:avoid;-webkit-column-break-inside:avoid}
+  #view>.tag{break-after:avoid;-webkit-column-break-after:avoid}
+  #view>.tag:first-child{margin-top:4px}
+  #view>.hero,#view>.pres-hero,#view>.pagetit,#view>.seg,#view>.chips,#view>.an-kpi4,#view>.pres-nav,#view>.an-chips,#view>.avisos-top{column-span:all;-webkit-column-span:all}
+  #view>.seg{max-width:640px}
+  .fab{bottom:calc(24px + env(safe-area-inset-bottom));right:28px}
+  #toast{bottom:28px}
+  .popc{bottom:24px;left:calc(var(--rail) + 16px);right:16px}
+  #modal{align-items:center}
+  #modal .sheet{border-radius:24px;max-height:88vh;max-width:600px}
+  #modal .sheet::before{display:none}
+  .an-dona{width:min(300px,34vw)}
+  .an-kpi4{grid-template-columns:repeat(4,1fr)}
+  #view .card svg.gr:not(.an-dona){max-height:250px}
+  .mdesc{max-width:30vw}
+}
+@media (min-width:1400px){#view{columns:3}}
+/* tablet vertical: barra abajo, pero dos columnas */
+@media (min-width:700px) and (max-width:899px) and (orientation:portrait){
+  main{max-width:880px;padding-left:22px;padding-right:22px}
+  #view{columns:2;column-gap:18px}
+  #view>*{break-inside:avoid;-webkit-column-break-inside:avoid}
+  #view>.tag{break-after:avoid}
+  #view>.hero,#view>.pres-hero,#view>.pagetit,#view>.seg,#view>.chips,#view>.an-kpi4,#view>.pres-nav,#view>.an-chips{column-span:all;-webkit-column-span:all}
+  #modal{align-items:center}#modal .sheet{border-radius:24px;max-width:600px}
+}
+/* celular acostado: todo más compacto */
+@media (orientation:landscape) and (max-height:560px){
+  :root{--rail:76px}
+  nav button{padding:6px 2px;font-size:9.5px}
+  nav button svg{width:19px;height:19px}
+  header{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:6px}
+  header h1{font-size:20px}
+  #btn-ajustes{width:36px;height:36px}
+  main{padding:4px 18px 32px}
+  .huge{font-size:30px}
+  #modal .sheet{max-height:94vh}
+}
 </style>
 </head>
 <body>
@@ -424,7 +472,13 @@ function lsSet(o){
 function setSync(t){document.getElementById("sync").textContent=t}
 
 let _verEstado=0;
-function guardar(){_verEstado++;try{asegurarPresMes()}catch(e){}
+/* marcas de cambio para que la sincronización sepa qué se editó y dónde (gana lo último editado, no el último aparato) */
+let _huellas=null,_cfgUlt=null;
+function tomarHuellas(){_huellas=new Map();for(const k of LISTAS)for(const x of (S[k]||[]))if(x&&x.id)_huellas.set(k+":"+x.id,JSON.stringify(x));_cfgUlt=JSON.stringify(S.config)}
+function marcarCambios(){const t=Date.now();if(!_huellas){tomarHuellas();return}
+  for(const k of LISTAS)for(const x of (S[k]||[])){if(!x||!x.id)continue;const key=k+":"+x.id;const h=JSON.stringify(x);const prev=_huellas.get(key);if(prev!==undefined&&prev!==h){x.mod=t;_huellas.set(key,JSON.stringify(x))}else if(prev===undefined)_huellas.set(key,h)}
+  const c=JSON.stringify(S.config);if(c!==_cfgUlt){S.configT=t;_cfgUlt=c}}
+function guardar(){_verEstado++;try{asegurarPresMes()}catch(e){}try{marcarCambios()}catch(e){}
   S.actualizado=Date.now();
   lsSet(S);
   clearTimeout(saveTimer);
@@ -492,7 +546,7 @@ async function conectar(){
     if(snap.exists){
       const d=snap.data();let remoto=null;
       try{remoto=JSON.parse(d.estado)}catch(e){}
-      if(remoto && (remoto.actualizado||0) >= (S.actualizado||0)){S=migrar(remoto);lsSet(S);render()}
+      if(remoto && (remoto.actualizado||0) >= (S.actualizado||0)){S=migrar(remoto);lsSet(S);tomarHuellas();render()}
       else {await subir()}
     } else { await subir() }
     setSync("Guardado en tu cuenta ✓");
@@ -544,8 +598,8 @@ function presDeMes(mk){const cur=mkHoy();mk=mk||cur;const P=S.presMes||{};
 function totalSemanal(mk){if(!mk||mk===mkHoy())return S.config.semanales.reduce((a,x)=>a+num(x.v),0);return Object.values(presDeMes(mk)).reduce((a,b)=>a+num(b),0)}
 let planRecienAplicado=null;
 function asegurarPresMes(){S.presMes=S.presMes||{};const cur=mkHoy();const P=S.presMes;
-  if(P[cur]&&P[cur].plan&&!P[cur].ap){for(const x of S.config.semanales)if(P[cur].v[x.n]!=null)x.v=num(P[cur].v[x.n]);P[cur].ap=true;planRecienAplicado=cur}
-  P[cur]=Object.assign({},P[cur]||{},{v:presMapaConfig()});
+  if(P[cur]&&P[cur].plan&&!P[cur].ap){for(const x of S.config.semanales)if(P[cur].v[x.n]!=null)x.v=num(P[cur].v[x.n]);P[cur].ap=true;P[cur].t=Date.now();planRecienAplicado=cur}
+  {const nv=presMapaConfig();if(!P[cur]||JSON.stringify(P[cur].v)!==JSON.stringify(nv))P[cur]=Object.assign({},P[cur]||{},{v:nv,t:Date.now()})}
   for(const k of Object.keys(P))if(k>cur&&P[k].plan){for(const n of Object.keys(P[k].v))if(!S.config.semanales.some(x=>x.n===n))delete P[k].v[n]}
 }
 function gastosVidaMes(mk){return totalFijos()+totalSemanal(mk)*S.config.semanas}
@@ -1365,11 +1419,11 @@ document.addEventListener("click",async e=>{
     case "ps-guardar": leerEditorSemanal();cerrarEditorSemanal();psBackup=null;cerrarModal();guardar();toast("Presupuesto semanal guardado ✓");break;
     case "vista": vistaMov=a.dataset.v;render();break;
     case "mes": mesOffset+=Number(a.dataset.d);render();break;
-    case "cierre":{const pm=a.dataset.mk,k=a.dataset.k;S.cierres=S.cierres||{};const DM=dispMes(pm);const v=k==="cubrir"?Math.round(a.dataset.v?num(a.dataset.v):Math.max(0,-DM.disp)):pm===hoy().slice(0,7)?quedaMes(pm):Math.round(Math.abs(DM.disp));if(v<=0){toast("No queda nada para mover");break}const ts=Date.now();const ultPm=fechaMarca(pm,31);
-      if(k==="deuda"){S.extras.push({id:uid(),ts,fecha:hoy(),concepto:"Sobrante de "+nomMes(pm),monto:v,traspaso:true});guardar();toast("Listo: Inicio ya suma "+$$(v)+" al pago de tus deudas")}
-      else if(k==="fondo"){S.ahorro.push({id:uid(),ts,fecha:ultPm,monto:v,nota:"Sobrante de "+nomMes(pm)});if(cel().ahorro)celebrar("normal","¡Ahorro guardado!","Tu fondo de emergencia: "+$$(fondoSaldo()));}
-      else if(k==="cubrir"){const r=Math.min(v,Math.max(0,fondoSaldo()));const esHoy=pm===hoy().slice(0,7);S.ahorro.push({id:uid(),ts,fecha:esHoy?hoy():ultPm,monto:-r,nota:"Imprevisto de "+nomMes(pm)});if(!esHoy&&r<v)S.gastos.push({id:uid(),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v-r,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Cubierto con el fondo: "+$$(r));if(esHoy){guardar();break}}
-      else if(k==="faltante"){S.gastos.push({id:uid(),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Descontado de este mes")}
+    case "cierre":{const pm=a.dataset.mk,k=a.dataset.k;S.cierres=S.cierres||{};if(S.cierres[pm]){toast("Ese mes ya quedó cerrado");render();break}const cid=s=>"cierre-"+pm+"-"+k+(s||"");const DM=dispMes(pm);const v=k==="cubrir"?Math.round(a.dataset.v?num(a.dataset.v):Math.max(0,-DM.disp)):pm===hoy().slice(0,7)?quedaMes(pm):Math.round(Math.abs(DM.disp));if(v<=0){toast("No queda nada para mover");break}const ts=Date.now();const ultPm=fechaMarca(pm,31);
+      if(k==="deuda"){S.extras.push({id:cid(),ts,fecha:hoy(),concepto:"Sobrante de "+nomMes(pm),monto:v,traspaso:true});guardar();toast("Listo: Inicio ya suma "+$$(v)+" al pago de tus deudas")}
+      else if(k==="fondo"){S.ahorro.push({id:cid(),ts,fecha:ultPm,monto:v,nota:"Sobrante de "+nomMes(pm)});if(cel().ahorro)celebrar("normal","¡Ahorro guardado!","Tu fondo de emergencia: "+$$(fondoSaldo()));}
+      else if(k==="cubrir"){const r=Math.min(v,Math.max(0,fondoSaldo()));const esHoy=pm===hoy().slice(0,7);S.ahorro.push({id:cid("a"),ts,fecha:esHoy?hoy():ultPm,monto:-r,nota:"Imprevisto de "+nomMes(pm)});if(!esHoy&&r<v)S.gastos.push({id:cid("g"),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v-r,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Cubierto con el fondo: "+$$(r));if(esHoy){guardar();break}}
+      else if(k==="faltante"){S.gastos.push({id:cid(),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Descontado de este mes")}
       S.cierres[pm]=k;guardar();break}
     case "toggle-ing":{const mk=a.dataset.mk,n=a.dataset.n;S.ingresosRecibidos[mk]=S.ingresosRecibidos[mk]||{};{const x=S.config.ingresos.find(z=>z.n===n);S.ingresosRecibidos[mk][n]=S.ingresosRecibidos[mk][n]?false:(x?num(x.v):true)}guardar();break}
     case "toggle-fijo":{const mk=a.dataset.mk,n=a.dataset.n;S.fijosPagados[mk]=S.fijosPagados[mk]||{};const fp=S.fijosPagados[mk];const x=S.config.fijos.find(z=>z.n===n);
@@ -1423,10 +1477,10 @@ document.addEventListener("click",async e=>{
     case "pres-uni": leerPresDraft();presUni=a.dataset.u;render();setTimeout(()=>document.getElementById("pr-ajustar")?.scrollIntoView({block:"start"}),30);break;
     case "pres-planificar": cerrarPop(true);tab="presupuesto";ajuste=null;presEd="sig";presDraft=null;render();setTimeout(()=>document.getElementById("pr-ajustar")?.scrollIntoView({behavior:"smooth"}),120);break;
     case "pres-plan-no": presCfg();S.presRev[mesSig(mkHoy())+"p"]=hoy();guardar();toast("Listo. Puedes planificarlo cuando quieras desde Presupuesto");break;
-    case "pres-quitar-plan":{const sg=mesSig(mkHoy());if(S.presMes)delete S.presMes[sg];presDraft=null;guardar();toast("Quitaste el plan de "+nomMes(sg)+". Seguirá con el presupuesto de este mes");break}
+    case "pres-quitar-plan":{const sg=mesSig(mkHoy());if(S.presMes&&S.presMes[sg])S.presMes[sg]={v:{},plan:false,t:Date.now()};presDraft=null;guardar();toast("Quitaste el plan de "+nomMes(sg)+". Seguirá con el presupuesto de este mes");break}
     case "pres-reset": presDraft=null;render();break;
     case "pres-guardar":{leerPresDraft();presCfg();const r=v=>Math.round(v);
-      if(presEd==="sig"){const sg=mesSig(mkHoy());const v={};S.config.semanales.forEach((x,i)=>v[x.n]=r(presDraft[i]));S.presMes=S.presMes||{};S.presMes[sg]={v,plan:true};presDraft=null;guardar();toast(`Plan de ${nomMes(sg)} guardado ✓ Empieza el 1 de ${nomMes(sg)}`,3500);break}
+      if(presEd==="sig"){const sg=mesSig(mkHoy());const v={};S.config.semanales.forEach((x,i)=>v[x.n]=r(presDraft[i]));S.presMes=S.presMes||{};S.presMes[sg]={v,plan:true,t:Date.now()};presDraft=null;guardar();toast(`Plan de ${nomMes(sg)} guardado ✓ Empieza el 1 de ${nomMes(sg)}`,3500);break}
       S.config.semanales.forEach((x,i)=>x.v=r(presDraft[i]));S.presRev[hoy().slice(0,7)]=hoy();presDraft=null;guardar();toast("Presupuesto de "+nomMes(mkHoy())+" guardado ✓");break}
     case "pres-aplicar":{const SG=sugerenciasPresupuesto({mk:edMk()});if(!SG)break;presDraft=a.dataset.k==="equil"?SG.equil.slice():SG.filas.map(f=>f.sug);render();setTimeout(()=>document.getElementById("pres-impacto")?.scrollIntoView({behavior:"smooth",block:"center"}),80);toast("Revisa los valores y toca Guardar presupuesto",3000);break}
     case "pres-nueva":{const box=document.getElementById("pres-crear");if(!box)break;box.innerHTML=`<div class="crear"><input id="pres-crear-n" maxlength="40" placeholder="Nombre de la categoría"><input id="pres-crear-v" inputmode="numeric" placeholder="Presupuesto por semana (opcional)" style="margin-top:6px"><div class="grid2" style="margin-top:6px"><button class="btn sec" style="margin:0" data-act="pres-crear-no">Cancelar</button><button class="btn" style="margin:0" data-act="pres-crear-si">Crear</button></div></div>`;setTimeout(()=>document.getElementById("pres-crear-n")?.focus(),50);break}
@@ -1479,7 +1533,7 @@ document.addEventListener("click",async e=>{
       if(!o||!o.deudas||!o.saldos)return toast("Ese respaldo no es válido");
       abrirModal(`<h2>¿Restaurar este respaldo?</h2><p class="small muted">Reemplaza todo lo que hay ahora en la app por el respaldo del ${esc(o.ultimoRespaldo||"(sin fecha)")}.</p><button class="btn" data-act="confirm-import">Sí, restaurar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);
       restaurarPend=o;break}
-    case "confirm-import": if(restaurarPend){S=migrar(restaurarPend);restaurarPend=null;cerrarModal();guardar();toast("Respaldo restaurado ✓")}break;
+    case "confirm-import": if(restaurarPend){S=migrar(restaurarPend);restaurarPend=null;tomarHuellas();S.configT=Date.now();cerrarModal();guardar();toast("Respaldo restaurado ✓")}break;
     case "cerrar": if(psBackup){S.config.semanales=psBackup;psBackup=null}cerrarModal();break;
     case "save-cfg":{c=S.config;c.fondoInicial=num(val("cfg-fondoIni"));c.primaDic=num(val("cfg-primaDic"));c.primaJun=num(val("cfg-primaJun"));c.pctPrima=Math.min(100,Math.max(0,num(val("cfg-pct"))))/100;c.fondoMensual=num(val("cfg-fondo"));guardar();toast("Guardado ✓");break}
     case "save-lista":{const k=a.dataset.l;guardarListaSilencioso(k);guardar();toast("Guardado ✓");break}
@@ -2045,18 +2099,27 @@ async function descomprimir(o){
 /* --- mezcla sin pisar --- */
 function datosPropios(st){return (st.gastos||[]).length+(st.extras||[]).length+(st.ahorro||[]).length+(st.espera||[]).length+(st.pagos||[]).filter(p=>!p.previo).length+(st.deudas||[]).filter(d=>d.agregada).length}
 function mezclar(a,b){
-  const nuevo=(a.actualizado||0)>=(b.actualizado||0)?a:b, viejo=nuevo===a?b:a;
+  const nuevo=(a.actualizado||0)>(b.actualizado||0)?a:b, viejo=nuevo===a?b:a; // empate: gana la nube, así todos llegan a lo mismo
   const r=JSON.parse(JSON.stringify(nuevo));
   const borr=Object.assign({},viejo.borrados||{},nuevo.borrados||{});r.borrados=borr;
   for(const k of LISTAS){
     const m=new Map();
     for(const x of (viejo[k]||[]))if(x&&x.id)m.set(x.id,x);
-    for(const x of (nuevo[k]||[]))if(x&&x.id)m.set(x.id,x);
+    for(const x of (nuevo[k]||[]))if(x&&x.id){const y=m.get(x.id);if(!y||(x.mod||0)>=(y.mod||0))m.set(x.id,x)}
     r[k]=[...m.values()].filter(x=>!borr[x.id]);
-    if(k!=="deudas")r[k].sort((x,y)=>(x.ts||0)-(y.ts||0));
+    if(k!=="deudas")r[k].sort((x,y)=>((x.ts||0)-(y.ts||0))||(x.id<y.id?-1:x.id>y.id?1:0));
   }
-  // marcas de meses: unir meses que solo estén en el más viejo
-  for(const k of ["fijosPagados","ingresosRecibidos"]){r[k]=Object.assign({},viejo[k]||{},nuevo[k]||{})}
+  // marcas por mes: unir mes por mes y dentro de cada mes (si en un aparato marcaste el arriendo y en otro los servicios, quedan los dos)
+  for(const k of ["fijosPagados","ingresosRecibidos","fijosFecha"]){const o={};const A=viejo[k]||{},B=nuevo[k]||{};for(const mk of [...new Set([...Object.keys(A),...Object.keys(B)])].sort()){const t=Object.assign({},A[mk]||{},B[mk]||{});o[mk]={};for(const n of Object.keys(t).sort())o[mk][n]=t[n]}r[k]=o}
+  {const t=Object.assign({},viejo.cierres||{},nuevo.cierres||{});r.cierres={};for(const k of Object.keys(t).sort())r.cierres[k]=t[k]}
+  // ajustes: gana el aparato donde se cambiaron más recientemente (no el que anotó un gasto después)
+  if((viejo.configT||0)>(nuevo.configT||0)){r.config=JSON.parse(JSON.stringify(viejo.config));r.configT=viejo.configT}
+  {const t=Object.assign({},viejo.presRev||{},nuevo.presRev||{});r.presRev={};for(const k of Object.keys(t).sort())r.presRev[k]=t[k]}
+  if(viejo.renta||nuevo.renta){const A=viejo.renta||{},B=nuevo.renta||{};r.renta=Object.assign({},A,B,{uvt:Object.assign({},A.uvt||{},B.uvt||{}),chk:Object.assign({},A.chk||{},B.chk||{})})}
+  // presupuestos por mes: gana el que se cambió más recientemente en cada mes
+  {const A=viejo.presMes||{},B=nuevo.presMes||{},o={};for(const mk of [...new Set([...Object.keys(A),...Object.keys(B)])].sort()){const a=A[mk],b=B[mk];o[mk]=!a?b:!b?a:((a.t||0)>(b.t||0)?a:b)}r.presMes=o}
+  // cierres de mes hechos en dos aparatos sin conexión: se queda solo el que ganó
+  for(const k of ["extras","ahorro","gastos","pagos"])r[k]=r[k].filter(x=>{const m=/^cierre-(\d{4}-\d{2})-(\w+)/.exec(x.id||"");return !m||r.cierres[m[1]]===m[2]});
   r.ultimoRespaldo=[a.ultimoRespaldo,b.ultimoRespaldo].filter(Boolean).sort().pop()||null;
   r.actualizado=Math.max(a.actualizado||0,b.actualizado||0);
   return r;
@@ -2093,7 +2156,7 @@ async function sincronizar(){
         if(p.code!==200)throw new Error(p.code===401||p.code===403?"PERMISO":"HTTP "+p.code);
       }
       // aplicar localmente si cambió algo
-      if(JSON.stringify(S)!==txtRes){S=migrar(JSON.parse(txtRes));lsSet(S);render();sincronizarNotificaciones()}
+      if(JSON.stringify(S)!==txtRes){S=migrar(JSON.parse(txtRes));lsSet(S);tomarHuellas();render();sincronizarNotificaciones()}
       const c2=syncCfg();c2.yaSincronizo=true;c2.ultima=Date.now();syncSet(c2);
       const h=new Date();estadoSync("Sincronizado ✓ "+pad(h.getHours())+":"+pad(h.getMinutes()));
       break;
@@ -3363,7 +3426,7 @@ function I_prom(R){const t=R.gastos.filter(g=>!g.ajuste).reduce((a,g)=>a+g.monto
 function anRefrescarEscena(x,y,col){const [ini,fin]=anFechas();const R=datosInforme(ini,fin);const A=analisisInforme(R);teletransportar(document.getElementById("an-escena"),anEscena(R,A),x,y,col)}
 
 /* ===================== Arranque ===================== */
-S=migrar(lsGet()||DEFAULT_STATE());
+S=migrar(lsGet()||DEFAULT_STATE());tomarHuellas();
 try{const _t=apar().inicioTab;if(_t&&ui().tabs[_t]!==false)tab=_t}catch(e){}
 if(!S.pagosNovAgregados){agregarPagosNov(S);lsSet(S)}
 render();
