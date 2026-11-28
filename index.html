@@ -1296,6 +1296,8 @@ document.addEventListener("click",async e=>{
     case "sy-crear": syncLogin(true);break;
     case "sy-entrar": syncLogin(false);break;
     case "sy-ahora": sincronizar();break;
+    case "sy-cambiar": syncCambiarPass();break;
+    case "sy-olvide": syncOlvide();break;
     case "sy-salir":{const c=syncCfg();syncSet({apiKey:c.apiKey,dbUrl:c.dbUrl,email:c.email});setSync("Guardado en este aparato ✓");toast("Sesión cerrada en este aparato. Tus datos siguen aquí.");render();break}
     case "sy-reset-cfg":{syncSet({});render();break}
     case "ce-tg":{const C=cel();C[a.dataset.k]=!C[a.dataset.k];guardar();if(a.dataset.k==="sonido"&&C.sonido)sonar("normal");break}
@@ -2023,10 +2025,12 @@ async function token(){
   if(c.idToken&&c.exp>Date.now())return c.idToken;
   const r=await httpReq("POST",`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(c.apiKey)}`,{"Content-Type":"application/x-www-form-urlencoded"},"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refresh));
   let j={};try{j=JSON.parse(r.body||"{}")}catch(e){}
-  if(r.code!==200)throw new Error(r.code===0?"SIN_CONEXION":((j.error&&j.error.message)||"TOKEN"));
+  if(r.code!==200){const m=(j.error&&j.error.message)||"TOKEN";
+    if(r.code!==0&&/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_DISABLED|USER_NOT_FOUND/.test(m)){const c2=syncCfg();syncSet({apiKey:c2.apiKey,dbUrl:c2.dbUrl,email:c2.email,vencida:true});throw new Error("SESION_VENCIDA")}
+    throw new Error(r.code===0?"SIN_CONEXION":m)}
   guardarSesion(j);return syncCfg().idToken;
 }
-const ERRORES_FB={EMAIL_EXISTS:"Ese correo ya tiene cuenta: usa “Entrar”.",EMAIL_NOT_FOUND:"No hay cuenta con ese correo: usa “Crear cuenta” en el primer aparato.",INVALID_PASSWORD:"Contraseña incorrecta.",INVALID_LOGIN_CREDENTIALS:"Correo o contraseña incorrectos.",WEAK_PASSWORD:"La contraseña debe tener al menos 6 caracteres.",INVALID_EMAIL:"Ese correo no es válido.",SIN_CONEXION:"No hay conexión a internet.",OPERATION_NOT_ALLOWED:"En Firebase falta habilitar “Correo electrónico/contraseña” (paso 2 de la guía).",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiados intentos. Espera unos minutos."};
+const ERRORES_FB={EMAIL_EXISTS:"Ese correo ya tiene cuenta: usa “Entrar”.",EMAIL_NOT_FOUND:"No hay cuenta con ese correo: usa “Crear cuenta” en el primer aparato.",INVALID_PASSWORD:"Contraseña incorrecta.",INVALID_LOGIN_CREDENTIALS:"Correo o contraseña incorrectos.",WEAK_PASSWORD:"La contraseña debe tener al menos 6 caracteres.",INVALID_EMAIL:"Ese correo no es válido.",SIN_CONEXION:"No hay conexión a internet.",OPERATION_NOT_ALLOWED:"En Firebase falta habilitar “Correo electrónico/contraseña” (paso 2 de la guía).",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiados intentos. Espera unos minutos.",MISSING_EMAIL:"Escribe tu correo.",MISSING_PASSWORD:"Escribe la contraseña.",CREDENTIAL_TOO_OLD_LOGIN_AGAIN:"Por seguridad, escribe otra vez tu contraseña actual.",TOKEN_EXPIRED:"Tu sesión venció: entra de nuevo.",INVALID_REFRESH_TOKEN:"Tu sesión venció: entra de nuevo.",USER_DISABLED:"Esta cuenta está deshabilitada en Firebase.",USER_NOT_FOUND:"La cuenta ya no existe.",RESET_PASSWORD_EXCEED_LIMIT:"Ya pediste varios correos: espera un rato.",SESION_VENCIDA:"Tu contraseña cambió o la sesión venció: entra de nuevo."};
 function msgError(e){const m=String(e&&e.message||e);for(const k in ERRORES_FB)if(m.indexOf(k)===0)return ERRORES_FB[k];if(m.indexOf("API key")>=0||m.indexOf("API_KEY")>=0)return "La configuración pegada no es válida (apiKey).";return "Error: "+m}
 /* --- compresión --- */
 async function comprimir(txt){
@@ -2059,7 +2063,7 @@ function mezclar(a,b){
 }
 /* --- ciclo de sincronización --- */
 let _syncCorriendo=false,_syncOtra=false,_syncT=null,_syncEstado="";
-function estadoSync(t){_syncEstado=t;if(syncCfg().uid)setSync(t)}
+function estadoSync(t){_syncEstado=t;const c=syncCfg();if(c.uid||c.vencida)setSync(t)}
 function programarSync(ms=2500){if(!puedeSync()||!syncCfg().uid)return;clearTimeout(_syncT);_syncT=setTimeout(sincronizar,ms)}
 async function sincronizar(){
   const c=syncCfg();if(!puedeSync()||!c.uid||!c.dbUrl)return;
@@ -2096,7 +2100,7 @@ async function sincronizar(){
     }
   }catch(e){
     const m=String(e.message||e);
-    estadoSync(m==="SIN_CONEXION"?"Sin conexión: se sincroniza cuando vuelva":m==="PERMISO"?"Firebase rechazó el acceso: revisa las reglas (paso 3)":m==="SIN_SESION"?"Guardado en este aparato":"No se pudo sincronizar ("+m+")");
+    estadoSync(m==="SIN_CONEXION"?"Sin conexión: se sincroniza cuando vuelva":m==="SESION_VENCIDA"?"Entra de nuevo en Ajustes › Sincronización (cambió tu contraseña)":m==="PERMISO"?"Firebase rechazó el acceso: revisa las reglas (paso 3)":m==="SIN_SESION"?"Guardado en este aparato":"No se pudo sincronizar ("+m+")");
   }
   _syncCorriendo=false;
   if(_syncOtra){_syncOtra=false;programarSync(500)}
@@ -2113,11 +2117,13 @@ function subSync(){
     <textarea id="sy-cfg" rows="8" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, databaseURL: &quot;https://…firebasedatabase.app&quot;, … };"></textarea>
     <button class="btn" data-act="sy-cfg">Guardar configuración</button></div>`;
   if(!c.uid)return `<div class="card"><h2>Tu cuenta de sincronización</h2>
+    ${c.vencida?`<div class="note bad" style="margin:0 0 10px">Tu sesión se cerró, seguramente porque cambiaste la contraseña. Entra con la nueva: tus datos siguen en este aparato.</div>`:""}
     <p class="small muted" style="margin:0">Usa el mismo correo y contraseña en el celular y en la tablet. En el <b>primer</b> aparato toca “Crear cuenta”; en el segundo, “Entrar”.</p>
     <label>Correo</label><input id="sy-email" type="email" autocomplete="email" value="${esc(c.email||"")}">
     <label>Contraseña (mínimo 6 caracteres)</label><input id="sy-pass" type="password" autocomplete="current-password">
     <div class="grid2" style="margin-top:10px"><button class="btn sec" style="margin:0" data-act="sy-crear">Crear cuenta</button><button class="btn" style="margin:0" data-act="sy-entrar">Entrar</button></div>
     <div id="sy-msg" class="small" style="margin-top:8px;color:var(--bad)"></div>
+    <button class="btn sec" data-act="sy-olvide">Olvidé mi contraseña</button>
     <button class="btn sec" data-act="sy-reset-cfg">Cambiar la configuración de Firebase</button></div>`;
   const ult=c.ultima?new Date(c.ultima):null;
   return `<div class="card"><h2>Sincronización activa ✓</h2>
@@ -2125,13 +2131,37 @@ function subSync(){
     <p class="small muted" style="margin:4px 0 0">${esc(_syncEstado||"")}${ult?` · última: ${fmtF(hoy(ult))} ${pad(ult.getHours())}:${pad(ult.getMinutes())}`:""}</p>
     <p class="small muted" style="margin:8px 0 0">Lo que anotes aquí aparece en tus otros aparatos en segundos (o cuando vuelva el internet). Si anotas en los dos sin conexión, se mezclan sin perder nada.</p>
     <button class="btn" data-act="sy-ahora">Sincronizar ahora</button>
+    <details class="sy-pass"><summary class="btn sec" style="list-style:none;text-align:center">🔑 Cambiar contraseña</summary>
+      <label>Contraseña actual</label><input id="sy-pa" type="password" autocomplete="current-password">
+      <label>Contraseña nueva (mínimo 6 caracteres)</label><input id="sy-pn" type="password" autocomplete="new-password">
+      <label>Repite la nueva</label><input id="sy-pn2" type="password" autocomplete="new-password">
+      <div id="sy-msg2" class="small" style="margin-top:8px;color:var(--bad)"></div>
+      <button class="btn" data-act="sy-cambiar">Guardar contraseña nueva</button>
+      <button class="btn sec" data-act="sy-olvide">No recuerdo la actual: enviarme un correo</button>
+      <p class="small muted" style="margin:6px 0 0">Al cambiarla, tus otros aparatos te pedirán entrar con la nueva. No se pierde nada.</p></details>
     <button class="btn sec" data-act="sy-salir">Cerrar sesión en este aparato</button></div>`;
+}
+async function syncCambiarPass(){
+  const c=syncCfg();const vv=id=>(document.getElementById(id)||{}).value||"";const pa=vv("sy-pa"),pn=vv("sy-pn"),pn2=vv("sy-pn2");const msg=document.getElementById("sy-msg2");const di=t=>{if(msg){msg.style.color="var(--bad)";msg.textContent=t}};
+  if(!pa)return di("Escribe tu contraseña actual.");if(pn.length<6)return di("La nueva debe tener al menos 6 caracteres.");if(pn!==pn2)return di("Las contraseñas nuevas no coinciden.");if(pn===pa)return di("La nueva es igual a la actual.");
+  di("Cambiando…");if(msg)msg.style.color="var(--muted)";
+  try{const j=await authPost("signInWithPassword",{email:c.email,password:pa,returnSecureToken:true});
+    const k=await authPost("update",{idToken:j.idToken,password:pn,returnSecureToken:true});guardarSesion(Object.assign({email:c.email,localId:j.localId},k));
+    toast("Contraseña cambiada ✓ En tus otros aparatos entra con la nueva",4000);render();programarSync(300);
+  }catch(e){const m=String(e.message||e);di(/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/.test(m)?"La contraseña actual no es correcta.":msgError(e))}
+}
+async function syncOlvide(){
+  const c=syncCfg();const email=((document.getElementById("sy-email")||{}).value||c.email||"").trim();const msg=document.getElementById("sy-msg")||document.getElementById("sy-msg2");
+  if(!email){if(msg)msg.textContent="Escribe tu correo arriba y vuelve a tocar el botón.";return}
+  if(msg){msg.style.color="var(--muted)";msg.textContent="Enviando…"}
+  try{await authPost("sendOobCode",{requestType:"PASSWORD_RESET",email});if(msg){msg.style.color="var(--ok)";msg.textContent=`Te envié un correo a ${email} para poner una contraseña nueva (revisa spam). Después entra aquí con la nueva.`}}
+  catch(e){if(msg){msg.style.color="var(--bad)";msg.textContent=msgError(e)}}
 }
 async function syncLogin(crear){
   const email=(document.getElementById("sy-email")?.value||"").trim(),pass=document.getElementById("sy-pass")?.value||"";
   const msg=document.getElementById("sy-msg");if(msg)msg.textContent="Conectando…";
   try{const j=await authPost(crear?"signUp":"signInWithPassword",{email,password:pass,returnSecureToken:true});
-    guardarSesion(j);const c=syncCfg();c.yaSincronizo=false;syncSet(c);
+    guardarSesion(j);const c=syncCfg();c.yaSincronizo=false;delete c.vencida;syncSet(c);
     toast(crear?"Cuenta creada ✓ Subiendo tus datos…":"Sesión iniciada ✓ Trayendo tus datos…");render();await sincronizar();
   }catch(e){if(msg)msg.textContent=msgError(e)}
 }
