@@ -624,10 +624,15 @@ function pagadoAdelantado(id,mk){return S.pagos.filter(p=>p.deuda===id&&!p.previ
 /* simula un mes: devuelve {min, extra, int} por deuda y saldos finales */
 /* compras a crédito: la cuota de cada compra se cobra completa a partir del mes siguiente */
 function difMeses(a,b){return (+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7))}
-function cuotasCompras(id,mkp){if(!mkp)return 0;let t=0;{const prev=mesAnt(mkp),mkH=mkHoy();if(prev>=mkH)for(const x of S.config.fijos)if(fijoTarjeta(x)&&x.tarjeta===id&&!(S.fijosPagados[prev]||{})[x.n])t+=num(x.v)}for(const g of S.gastos){if(g.medio!=="credito"||g.deuda!==id)continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const k=difMeses(mesKey(g.fecha),mkp)-1;if(k>=0&&k<n)t+=g.monto/n}return t}
-function reservasMes(mk){return S.deudas.reduce((a,d)=>a+cuotasCompras(d.id,mk),0)}
+/* día de corte de la tarjeta: el que anotaste en Ajustes o el del último extracto */
+function diaCorte(d){if(!d)return 0;if(num(d.corte)>0)return Math.min(31,num(d.corte));let f="",ts=-1;for(const x of S.saldos){if(x.deuda===d.id&&x.corte&&(x.ts||0)>ts){f=x.corte;ts=x.ts||0}}return f?+f.slice(8,10):0}
+/* mes en que se paga la primera cuota de una compra con tarjeta: depende del corte */
+function mesCobroCompra(g){const mk=mesKey(g.fecha);const d=deuda(g.deuda);const C=diaCorte(d);if(!C)return mesSig(mk);const dia=+g.fecha.slice(8,10);const mkCorte=dia<=C?mk:mesSig(mk);return num(d.vence)>C?mkCorte:mesSig(mkCorte)}
+function fechaVence(d,mk){const [y,m]=mk.split("-").map(Number);const ult=new Date(y,m,0).getDate();return hoy(new Date(y,m-1,Math.min(ult,num(d.vence)||ult)))}
+function cuotasCompras(id,mkp){if(!mkp)return 0;let t=0;{const prev=mesAnt(mkp),mkH=mkHoy();if(prev>=mkH)for(const x of S.config.fijos)if(fijoTarjeta(x)&&x.tarjeta===id&&!(S.fijosPagados[prev]||{})[x.n])t+=num(x.v)}for(const g of S.gastos){if(g.medio!=="credito"||g.deuda!==id)continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const k=difMeses(mesCobroCompra(g),mkp);if(k>=0&&k<n)t+=g.monto/n}return t}
+function reservasMes(mk){return S.deudas.reduce((a,d)=>a+(minBancoMes(d,mk)>0?0:cuotasCompras(d.id,mk)),0)}
 /* plata apartada hoy para cuotas de tarjeta que aún no se cobran */
-function apartadoTarjetas(){const mk=mkHoy();let t=0;for(const g of S.gastos){if(g.medio!=="credito")continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const lib=Math.min(n,Math.max(0,difMeses(mesKey(g.fecha),mk)));t+=g.monto/n*(n-lib)}return t}
+function apartadoTarjetas(){const mk=mkHoy();let t=0;for(const g of S.gastos){if(g.medio!=="credito")continue;const n=Math.max(1,Math.round(num(g.cuotas)||1));const lib=Math.min(n,Math.max(0,difMeses(mesCobroCompra(g),mk)+1));t+=g.monto/n*(n-lib)}return t}
 /* pago mínimo que el banco pidió en el extracto, si ese extracto se paga en el mes mkp (corte hasta 45 días antes del vencimiento) */
 function minBancoMes(d,mkp){if(!mkp)return 0;const [y,m]=mkp.split("-").map(Number);const ult=new Date(y,m,0).getDate();const ven=hoy(new Date(y,m-1,Math.min(ult,d.vence||ult)));let r=0,ts=0;
   for(const x of S.saldos){if(x.deuda!==d.id||!(x.minBanco>0)||!x.corte)continue;const dd=diasEntre(x.corte,ven);if(dd>0&&dd<=45&&(x.ts||0)>=ts){r=x.minBanco;ts=x.ts||0}}return r}
@@ -638,7 +643,7 @@ function simularMes(saldos,disp,mkp){
     const s=saldos[d.id]||0;
     const int= s>0 ? s*d.tasa + d.seguro : 0;
     let min= s>0 ? Math.min(s+int, (esPrestamo(d)?Math.max(num(d.cuota),int):(num(d.capital)+int))+cuotasCompras(d.id,mkp)) : 0;
-    const mb=minBancoMes(d,mkp);if(s>0&&mb>min)min=Math.min(s+int,mb); // nunca menos del mínimo que pidió el banco en el extracto
+    const mb=minBancoMes(d,mkp);if(s>0&&mb>0)min=Math.min(s+int,mb); // si anotaste el mínimo del extracto, ese es el mínimo real
     r[d.id]={ini:s,int,min,extra:0};totMin+=min;
   }
   let libre=Math.max(0,disp-totMin);
@@ -665,6 +670,9 @@ function proyeccion(){
     const c=S.config;const primaEsp=(m===12?c.primaDic:m===6?c.primaJun:0)*c.pctPrima;
     const factorExtra=(m===12||m===6)?c.pctPrima:1;
     este=simularMes(iniMes,disponibleMes(m,mk)-primaEsp+(extrasMes(mk)-traspasosMes(mk))*factorExtra+traspasosMes(mk)-ocasionalesMes(mk),mk);
+    // si a una tarjeta le pagaste más de lo planeado, ese dinero sale del abono extra de las demás (empezando por la última en orden)
+    {let exc=0;for(const d of S.deudas){const x=este.r[d.id];exc+=Math.max(0,pagadoMes(d.id,mk)-(x.min+x.extra))}
+     if(exc>0)for(const d of [...S.deudas].sort((a,b)=>b.orden-a.orden)){const x=este.r[d.id];const q=Math.min(exc,Math.max(0,Math.min(x.extra,x.min+x.extra-pagadoMes(d.id,mk))));x.extra-=q;exc-=q;if(exc<=0)break}}
     for(const d of S.deudas)sal[d.id]=Math.max(0,saldoActual(d.id,true)+pagadoAdelantado(d.id,mk)-Math.max(0,(este.r[d.id].min+este.r[d.id].extra)-pagadoMes(d.id,mk)));
   }
   const filas=[];const cierre={};let interes=0;let libreEn=null;
@@ -905,14 +913,15 @@ function vInicio(){
     const x=P.este.r[d.id];const meta=x.min+x.extra;const pag=pagadoMes(d.id,P.mk);
     if(x.ini<=0&&pag<=0){h+=`<div class="row"><span>${esc(d.n)}</span><span class="pill ok">Cerrada ✓</span></div>`;continue}
     const minOk=pag>=x.min-1000, todo=pag>=meta-1000;
-    let estado = todo?'<span class="pill ok">Listo ✓</span>': minOk?'<span class="pill warn">Mínimo ✓ · falta abono</span>': (dia>d.vence?'<span class="pill bad">Vencida, ¡paga ya!</span>':`<span class="pill">vence el ${d.vence}</span>`);
+    let estado = todo?'<span class="pill ok">Listo ✓</span>': minOk?'<span class="pill warn">Mínimo ✓ · falta abono</span>': (hoy()>fechaVence(d,P.mk)?'<span class="pill bad">Vencida, ¡paga ya!</span>':`<span class="pill">vence el ${d.vence}</span>`);
     if(!todo&&!siguiente)siguiente={d,falta:meta-pag,min:Math.max(0,x.min-pag)};
     h+=`<div><div class="row"><b>${esc(d.n)}</b>${estado}</div>
-      <div class="row small muted" style="margin-top:3px"><span>Pagado <span class="num">${$$(pag)}</span> de <span class="num">${$$(meta)}</span></span><span>mín. ${$$(x.min)}</span></div>
+      <div class="row small muted" style="margin-top:3px"><span>Pagado <span class="num">${$$(pag)}</span>${pag>meta+1000?` <span class="muted">(${$$(pag-meta)} más de lo planeado)</span>`:` de <span class="num">${$$(meta)}</span>`}</span><span>mín. ${$$(x.min)}</span></div>
       <div class="bar" style="margin-top:5px"><i style="width:${meta>0?Math.min(100,pag/meta*100):100}%"></i></div></div>`;
   }
   h+=`</div>`;
-  if(P.este.falta>0){const cm=reservasMes(P.mk);h+=`<div class="note bad" style="margin-top:10px">${cm>0?`Las cuotas de compras con tarjeta (${$$(cm)}) subieron los pagos de este mes y no alcanza con la plata para deudas: faltan ${$$(P.este.falta)}, que salen de tu plata para gastar (ya está descontado en Semana).`:`Con los gastos que tienes configurados no alcanza para los mínimos de este mes (faltan ${$$(P.este.falta)}). Revisa tus gastos en Ajustes.`}</div>`}
+  {const sinC=orden.filter(d=>deudaIniciada(d)&&!esPrestamo(d)&&!diaCorte(d)&&!minBancoMes(d,P.mk)&&cuotasCompras(d.id,P.mk)>0&&P.este.r[d.id].ini>0);if(sinC.length)h+=`<div class="note" style="margin-top:10px">¿El mínimo no te cuadra con el del banco? La app está sumando a este pago todas las compras con tarjeta del mes pasado, pero las que hiciste después del corte se cobran el mes siguiente. Anota el <b>día de corte</b> de ${sinC.map(d=>esc(d.n)).join(", ")} en Ajustes › Deudas, o el extracto con su pago mínimo en Pagos, y el cálculo queda exacto.<button class="btn sec" data-act="ir-tab" data-t="pagos" style="margin-top:8px">Anotar el extracto</button></div>`}
+  if(P.este.falta>0){const cm=reservasMes(P.mk);h+=`<div class="note bad" style="margin-top:10px">${cm>0?`Las cuotas de compras con tarjeta (${$$(cm)}) subieron los pagos de este mes y no alcanza con la plata para deudas: faltan ${$$(P.este.falta)}, que salen de tu plata para gastar (ya está descontado en Semana).`:(()=>{const top=[...S.deudas].filter(d=>P.este.r[d.id]).sort((a,b)=>P.este.r[b.id].min-P.este.r[a.id].min)[0];return `Los mínimos de este mes suman más que la plata que tienes para deudas${top?` (el más alto es el de ${esc(top.n)}: ${$$(P.este.r[top.id].min)})`:""}: faltan ${$$(P.este.falta)}, que salen de tu plata para gastar (ya está descontado en Semana). No necesitas pagar nada extra.`})()}</div>`}
   if(siguiente) h+=`<button class="btn" data-act="pago-rapido" data-deuda="${siguiente.d.id}" data-monto="${Math.round(siguiente.falta)}">Registrar pago a ${esc(siguiente.d.n)} · ${$$(siguiente.falta)}</button>`;
   h+=`</div>`;
   }
@@ -940,7 +949,7 @@ function prevExtracto(){const E=calcExtracto();if(!E.id)return "";if(!(E.total>0
   const dif=E.nuevo-E.antes;const d=deuda(E.id);let minTxt="";
   if(E.min>0&&d){const cand=[mkHoy(),mesSig(mkHoy()),mesSig(mesSig(mkHoy()))];const fake={...d};let mp=null;
     for(const mk of cand){const [y,m]=mk.split("-").map(Number);const ult=new Date(y,m,0).getDate();const ven=hoy(new Date(y,m-1,Math.min(ult,d.vence||ult)));const dd=diasEntre(E.corte,ven);if(dd>0&&dd<=45){mp=mk;break}}
-    minTxt=mp?`<br>Para el pago de ${nomMes(mp)} (vence el ${d.vence}) la app nunca te sugerirá menos de ${$$(E.min)}, el mínimo del banco.`:`<br>No encontré a qué pago corresponde este extracto: revisa la fecha de corte.`}
+    minTxt=mp?`<br>Para el pago de ${nomMes(mp)} (vence el ${d.vence}) la app usará ${$$(E.min)} como tu pago mínimo real (el del banco), en vez de calcularlo. Las compras que hiciste después del corte pasan al pago siguiente.`:`<br>No encontré a qué pago corresponde este extracto: revisa la fecha de corte.`}
   return `Pago total ${$$(E.total)}${E.pagosPost?` − pagos después del corte ${$$(E.pagosPost)}`:""}${E.comprasPost?` + compras después del corte ${$$(E.comprasPost)}`:""} = <b>saldo nuevo ${$$(E.nuevo)}</b>.<br>
    ${Math.abs(dif)<1000?"Coincide con lo que estimaba la app ✓":dif>0?`El banco cobró ${$$(dif)} más de lo que la app estimaba (intereses, seguro o comisiones que la app no ve). Con esto se corrige el plan.`:`Es ${$$(-dif)} menos de lo que estimaba la app: el plan se ajusta a favor.`}${minTxt}`}
 function vPagos(){
@@ -954,7 +963,7 @@ function vPagos(){
   h+=`<div class="card" id="extracto"><h2>📄 Llegó el extracto</h2><p class="small muted" style="margin:0 0 6px">Copia del extracto el <b>pago total</b> (o "saldo total") y la <b>fecha de corte</b>. La app descuenta sola lo que pagaste y suma lo que compraste después del corte.</p>
     <label>Tarjeta</label><select id="s-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)} (la app estima ${$$(saldoActual(d.id))})</option>`).join("")}</select>
     <div class="grid2"><div><label>Pago total del extracto</label><input id="s-saldo" inputmode="numeric" placeholder="Ej. 6.480.000"></div><div><label>Fecha de corte</label><input id="s-corte" type="date" value="${hoy(new Date(Date.now()-5*864e5))}" max="${hoy()}"></div></div>
-    <label>Pago mínimo del extracto (opcional)</label><input id="s-min" inputmode="numeric" placeholder="Para compararlo con lo que calcula la app">
+    <label>Pago mínimo del extracto (recomendado)</label><input id="s-min" inputmode="numeric" placeholder="La app lo usará como tu mínimo real">
     <div class="note small" id="s-prev" style="margin-top:10px">${prevExtracto()}</div>
     <button class="btn" data-act="add-saldo">Actualizar saldo</button></div>`;
   const pagos=[...S.pagos].sort((a,b)=>a.fecha<b.fecha?1:-1);
@@ -1102,7 +1111,7 @@ function vSemana(){
     ${semOffset===0&&W.queda>0?`<div class="small muted">≈ ${$$(W.queda/W.diasRest)} por día · ${W.diasRest} ${W.diasRest===1?"día":"días"} hasta el domingo</div>`:""}</div>
     <div class="bar ${pct>100?"bad":pct>80?"warn":""}"><i style="width:${Math.min(100,pct)}%"></i></div>
     <div class="row small muted" style="margin-top:4px"><span>Gastado ${$$(W.gastado)}</span><span>Presupuesto ${$$(W.pres)}</span></div>
-    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el 1 de "+nomMes(W.auto.desde.slice(0,7)):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
+    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el "+(+W.auto.desde.slice(8))+" de "+nomMes(W.auto.desde.slice(0,7))+(+W.auto.desde.slice(8)>1?", día en que empezó el mes con tu sueldo":""):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
   if(W.tCred>0)h+=`<div class="note bad" style="margin:0 0 12px"><b>Con tarjeta de crédito esta semana: ${$$(W.tCred)}</b><br>No se resta de tu semana ni de tu mes: la cuota se paga el mes siguiente con la plata de ese mes, antes del abono extra a tus deudas.</div>`;
   if(semOffset===0)h+=consejoSemana(W);
@@ -2009,6 +2018,7 @@ function subDeudas(){
            :`<div><label>Cuota fija a capital</label><input data-dd="${d.id}" data-k="capital" value="${d.capital}" inputmode="numeric"></div>`}
       <div><label>Seguro mensual</label><input data-dd="${d.id}" data-k="seguro" value="${d.seguro}" inputmode="numeric"></div>
       <div><label>Día de pago</label><input data-dd="${d.id}" data-k="vence" value="${d.vence}" inputmode="numeric"></div>
+      ${pre?"":`<div><label>Día de corte</label><input data-dd="${d.id}" data-k="corte" value="${num(d.corte)||diaCorte(d)||""}" placeholder="Ej. 20" inputmode="numeric"></div>`}
       <div><label>Orden de abono</label><input data-dd="${d.id}" data-k="orden" value="${d.orden}" inputmode="numeric"></div>
      </div>
      <button class="btn sec" data-act="nd-eliminar" data-id="${d.id}">Eliminar esta deuda</button></div>`;
@@ -2860,7 +2870,7 @@ function consejosNuevos(R,Rp,D,I){
   // ingresos extra
   if(R.tExtras>0)add(57,"habito","💰",`Entraron ${$$(R.tExtras)} extra`,`Si destinas el 80% a deudas o al fondo, tu fecha libre se adelanta. Inicio ya te dice cuánto abonar.`);
   // vencimientos próximos con pagos pendientes
-  if(D.plan){const hoyD=new Date().getDate();for(const x of D.plan){const falta=x.meta-x.pag;const v=num(x.d.vence);if(falta>=1000&&v>=hoyD&&v-hoyD<=5)add(97,"alerta","⏰",`${x.d.n} vence ${v===hoyD?"hoy":v-hoyD===1?"mañana":"en "+(v-hoyD)+" días"}`,`Falta pagar ${$$(falta)} según el plan. Pagar a tiempo evita intereses de mora y reportes.`)}}
+  if(D.plan){for(const x of D.plan){const falta=x.meta-x.pag;const dd=diasEntre(hoy(),fechaVence(x.d,mkHoy()));if(falta>=1000&&dd>=0&&dd<=5)add(97,"alerta","⏰",`${x.d.n} vence ${dd===0?"hoy":dd===1?"mañana":"en "+dd+" días"}`,`Falta pagar ${$$(falta)} según el plan. Pagar a tiempo evita intereses de mora y reportes.`)}}
   // suscripciones con tarjeta
   if(totalFijosTarjeta()>0)add(22,"info","💳",`${$$(totalFijosTarjeta())} al mes en suscripciones con tarjeta`,"Se pagan con la tarjeta el mes siguiente y no rompen tu racha, pero sí suman a la deuda mientras la tengas.");
   return c;
