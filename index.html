@@ -792,8 +792,10 @@ function dispMes(mk){
   const fijPag=c.fijos.filter(x=>fp[x.n]&&!esMarcaTarjeta(fp[x.n])).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
   const varT=gastosMes(mk,g=>esSemanal(g.cat)), ocT=ocasionalesMes(mk), tarj=pagosTarjetasMes(mk);
   const movAh=S.ahorro.filter(x=>mesItem(x)===mk&&!x.traspaso);const ah=movAh.filter(x=>x.monto>0).reduce((a,x)=>a+x.monto,0), ret=-movAh.filter(x=>x.monto<0).reduce((a,x)=>a+x.monto,0);
-  const entra=ingRec+extT+ret, sale=fijPag+varT+ocT+tarj+ah;
-  return {entra,sale,disp:entra-sale,ingRec,extT,fijPag,varT,ocT,tarj,ah,ret,algunIngreso:Object.values(rec).some(Boolean)||extT>0};
+  // el ahorro se mira neto: meter y sacar la misma plata no es ingreso ni gasto. Si en el mes sacaste más de lo que metiste (plata de meses anteriores), eso vuelve a tu disponible, pero no cuenta como "entró".
+  const ahNeto=ah-ret, aporteNeto=Math.max(0,ahNeto), retiroNeto=Math.max(0,-ahNeto);
+  const entra=ingRec+extT, sale=fijPag+varT+ocT+tarj+aporteNeto;
+  return {entra,sale,disp:entra-sale+retiroNeto,ingRec,extT,fijPag,varT,ocT,tarj,ah,ret,ahNeto,aporteNeto,retiroNeto,algunIngreso:Object.values(rec).some(Boolean)||extT>0};
 }
 function racha(){
   let ini=S.inicioRacha;
@@ -823,6 +825,7 @@ function render(){
   nav();
   const v=document.getElementById("view");
   v.innerHTML=({inicio:vInicio,pagos:vPagos,informe:vInforme,semana:vSemana,presupuesto:vPresupuesto,gastos:vGastos,espera:vAhorro,analisis:vAnalisis,mas:vMas})[tab]();
+  try{if(typeof restaurarCampos==="function"&&Object.keys(_sucio).length)restaurarCampos(v)}catch(e){}
   const ini=ui().inicio;v.querySelectorAll("[data-sec]").forEach(e=>{if(ini[e.dataset.sec]===false)e.style.display="none"});
   animarVista(v);
 }
@@ -911,7 +914,7 @@ function vInicio(){
   const mkH0=mkHoy();const DM=dispMes(mkH0);const W=semanaInfo(0);
   h+=`<div data-sec="plata">`;
   h+=`<div class="card"><h2>Tu plata hoy</h2>
-    <div class="grid2"><div class="stat"><span class="small muted">Disponible del mes</span><b style="font-size:20px;color:${DM.disp<0?"var(--bad)":"var(--ok)"}">${$$(DM.disp)}</b><span class="small muted">Entró ${$$(DM.entra)} · salió ${$$(DM.sale)}</span></div>
+    <div class="grid2"><div class="stat"><span class="small muted">Disponible del mes</span><b style="font-size:20px;color:${DM.disp<0?"var(--bad)":"var(--ok)"}">${$$(DM.disp)}</b><span class="small muted">Entró ${$$(DM.entra)} · salió ${$$(DM.sale)}${DM.retiroNeto?` · +${$$(DM.retiroNeto)} del fondo`:""}</span></div>
     <div class="stat" data-act="ir-tab" data-t="semana" style="cursor:pointer"><span class="small muted">Para gastar esta semana</span><b style="font-size:20px;color:${W.queda<0?"var(--bad)":"var(--ink)"}">${$$(W.queda)}</b><span class="small muted">≈ ${$$(Math.max(0,W.queda)/W.diasRest)} por día</span></div></div>`;
   {const cMes=S.gastos.filter(g=>g.medio==="credito"&&mesItem(g)===mkH0).reduce((a,g)=>a+g.monto,0);const sig=mesSig(mkH0);const aPagar=reservasMes(sig);
    const esteM=reservasMes(mkH0);
@@ -1029,12 +1032,12 @@ function vMes(){
   const fijPag=c.fijos.filter(x=>fp[x.n]&&!esMarcaTarjeta(fp[x.n])).reduce((a,x)=>a+vMarca(fp[x.n],x),0);
   const varT=gastosMes(mk,g=>esSemanal(g.cat));const ocT=ocasionalesMes(mk);
   const tarj=pagosTarjetasMes(mk);const ah=ahorroMes(mk);
-  const DMv=dispMes(mk);const entra=DMv.entra, sale=DMv.sale;
+  const DMv=dispMes(mk);const entra=DMv.entra, sale=DMv.sale;const dispV=DMv.disp;
   let h=`<div class="card"><div class="row"><button class="mini" data-act="mes" data-d="-1">‹</button><b>${mesNombre(y,m)}</b><button class="mini" data-act="mes" data-d="1">›</button></div>
    <div class="grid2" style="margin-top:12px"><div class="stat"><span class="small muted">Entró</span><b style="color:var(--ok)">${$$(entra)}</b></div><div class="stat"><span class="small muted">Salió</span><b>${$$(sale)}</b></div></div>
-   <div class="row" style="margin-top:10px"><span><b>Disponible ahora</b></span><b class="num" style="font-size:20px;color:${entra-sale<0?"var(--bad)":"var(--ok)"}">${$$(entra-sale)}</b></div>
+   <div class="row" style="margin-top:10px"><span><b>Disponible ahora</b></span><b class="num" style="font-size:20px;color:${dispV<0?"var(--bad)":"var(--ok)"}">${$$(dispV)}</b></div>${DMv.retiroNeto?`<div class="small muted">Incluye ${$$(DMv.retiroNeto)} que sacaste del fondo de emergencia.</div>`:""}${DMv.ah&&DMv.ret?`<div class="small muted">Fondo este mes: metiste ${$$(DMv.ah)} y sacaste ${$$(DMv.ret)} (neto ${DMv.ahNeto<0?"−":""}${$$(Math.abs(DMv.ahNeto))}).</div>`:""}
    <button class="btn sec" data-act="ir-analisis" data-k="mes">✨ Analizar este mes con gráficas</button><button class="btn sec" data-act="ir-informe" data-k="mes">📈 Ver informe de este mes / exportar PDF</button>
-   <p class="small muted" style="margin:6px 0 0">Disponible = lo que entró menos lo que salió. Solo cuenta lo que marcaste como recibido o pagado y lo que anotaste. Las compras con tarjeta de crédito no salen de este mes: se suman a la deuda y la cuota se paga el mes siguiente con la plata de ese mes.</p></div>`;
+   <p class="small muted" style="margin:6px 0 0">Disponible = lo que entró menos lo que salió (más lo que hayas sacado del fondo). Meter y sacar plata del fondo en el mismo mes se compensa: no es ingreso ni gasto. Solo cuenta lo que marcaste como recibido o pagado y lo que anotaste. Las compras con tarjeta de crédito no salen de este mes: se suman a la deuda y la cuota se paga el mes siguiente con la plata de ese mes.</p></div>`;
   h+=`<div class="tag">Ingresos</div><div class="card"><div class="small muted" style="margin-bottom:4px">Toca para marcar como recibido</div>`;
   for(const x of c.ingresos) h+=chk(rec[x.n],"toggle-ing",`data-n="${esc(x.n)}" data-mk="${mk}"`,esc(x.n)+(x.dia?` <span class="small muted">· día ${x.dia}</span>`:""),$$(vMarca(rec[x.n],x)));
   if(prima) h+=`<div class="small muted" style="margin-top:8px">Este mes llega la prima (~${$$(prima)}). Cuando llegue, anótala como ingreso extra.</div>`;
@@ -1098,7 +1101,7 @@ function formRegistro(){
 }
 let regAh="aporte",regMeta="",regMp=null;
 function llenarRSub(sel){const c=document.getElementById("r-cat"),se=document.getElementById("r-sub");if(!c||!se)return;se.innerHTML=opcionesSub(c.value,"","(ninguna)");if(sel&&subsDe(c.value).includes(sel))se.value=sel}
-function abrirRegistro(t){if(t)regTipo=t;resetFDraft(null);abrirModal(`<h2 style="margin:0 0 10px">Registrar</h2><div id="regform">${formRegistro()}</div>`);llenarRSub();pintarFotoPrev()}
+function abrirRegistro(t){if(t)regTipo=t;resetFDraft(null);abrirModal(`<h2 style="margin:0 0 10px">Registrar</h2><div id="regform">${formRegistro()}</div>`);_modalTipo="registro";llenarRSub();pintarFotoPrev();guardarBorrador()}
 function refrescarRegistro(){
   const keep={};["r-monto","r-nota","r-fecha","r-concepto","r-cat","r-sub","r-deuda","r-ahm"].forEach(id=>{const e=document.getElementById(id);if(e)keep[id]=e.value});
   leerFDraft();document.getElementById("regform").innerHTML=formRegistro();pintarFotoPrev();
@@ -1252,11 +1255,16 @@ function presupuestoCard(){
     <div class="tag">Gastos semanales (× ${sem} semanas)</div><table><tr><th>Categoría</th><th>Por semana</th><th>Al mes</th></tr>`;
   for(const x of c.semanales) h+=`<tr><td>${esc(x.n)}</td><td class="num">${$$(x.v)}</td><td class="num">${$$(num(x.v)*sem)}</td></tr>`;
   h+=`<tr><th>Subtotal semanales</th><th class="num">${$$(totalSemanal())}</th><th class="num">${$$(totalSemanal()*sem)}</th></tr></table>
-    <table style="margin-top:10px">
-    <tr><td>Ingresos</td><td class="num">${$$(totalIngresosRec())}</td></tr>
-    <tr><td>− Gastos de vida (fijos + semanales)</td><td class="num">${$$(gastosVidaMes())}</td></tr>
-    <tr><td>− Fondo de emergencia</td><td class="num">${$$(c.fondoMensual)}</td></tr>
-    <tr><th>= Disponible para tarjetas</th><th class="num" style="color:var(--brand2)">${$$(disponibleMes(1))}</th></tr></table>
+    ${(()=>{const mk=mkHoy();const D=dispMes(mk);const ing=D.ingRec+D.extT,vida=D.fijPag+D.varT+D.ocT,fon=D.ah-D.ret,dispR=ing-vida-fon;
+      let t=`<table style="margin-top:10px"><tr><th></th><th>Plan</th><th>Real ${MESES[+mk.slice(5)-1]}</th></tr>
+      <tr><td>Ingresos</td><td class="num">${$$(totalIngresosRec())}</td><td class="num">${$$(ing)}</td></tr>
+      <tr><td>− Gastos de vida <span class="small muted">(fijos + día a día)</span></td><td class="num">${$$(gastosVidaMes())}</td><td class="num">${$$(vida)}</td></tr>
+      <tr><td>− Fondo de emergencia</td><td class="num">${$$(c.fondoMensual)}</td><td class="num" style="${fon<0?"color:var(--bad)":""}">${fon<0?"+"+$$(-fon)+" retirado":$$(fon)}</td></tr>
+      <tr><th>= Disponible para tarjetas</th><th class="num" style="color:var(--brand2)">${$$(disponibleMes(1))}</th><th class="num" style="color:var(--brand2)">${$$(dispR)}</th></tr>
+      <tr><td class="small muted">Ya pagado a tarjetas</td><td></td><td class="num small">${$$(D.tarj)}</td></tr></table>
+      <p class="small muted" style="margin:8px 0 0">"Plan" es lo que configuraste para un mes normal. "Real" es lo que ha pasado en ${nomMes(mk)} hasta hoy: el día a día sigue sumando hasta que termine el mes.</p>`;
+      if(D.ret>0||fon!==num(c.fondoMensual))t+=`<p class="small" style="margin:6px 0 0">Fondo este mes: aportaste ${$$(D.ah)}${D.ret>0?` y retiraste ${$$(D.ret)}`:""} (neto ${fon<0?"−"+$$(-fon):$$(fon)}). ${D.ret>0?"Lo que retiras vuelve a tu plata del mes. ":""}El plan sigue en ${$$(num(c.fondoMensual))} al mes; para cambiarlo, edita el aporte mensual del fondo más abajo.</p>`;
+      return t})()}
     <p class="small muted" style="margin:8px 0 0">En diciembre y junio se suma el ${Math.round(c.pctPrima*100)}% de la prima. Para cambiar cualquier valor, usa las secciones de abajo.</p></div>`;
   return h;
 }
@@ -1396,7 +1404,7 @@ function lista(k){
 }
 
 /* ===================== Acciones ===================== */
-function abrirModal(html){document.getElementById("sheet").innerHTML=html;document.getElementById("modal").classList.add("show")}
+function abrirModal(html){_modalTipo=null;try{olvidarCampos(idsEn(document.getElementById("sheet")))}catch(e){}document.getElementById("sheet").innerHTML=html;document.getElementById("modal").classList.add("show")}
 function cerrarModal(){document.getElementById("modal").classList.remove("show")}
 document.addEventListener("change",e=>{const _t=e.target;if(_t&&["r-cat","r-sub","eg-cat","eg-sub"].includes(_t.id)){if(_t.value==="__nueva__"||_t.value==="__nsub__"){mostrarCrear(_t);return}document.getElementById("crear-"+_t.id)?.remove();_t.dataset.prev=_t.value}
   if(_t&&/^mt-/.test(_t.id||"")){leerFormMeta();const c=document.getElementById("mt-calc");if(c)c.innerHTML=calcMetaTxt()}
@@ -1412,6 +1420,7 @@ document.addEventListener("click",async e=>{
   if(segb){medio=segb.dataset.m;document.querySelectorAll("#g-medio button").forEach(b=>b.classList.toggle("on",b===segb));document.getElementById("g-credito").style.display=medio==="credito"?"block":"none";return}
   const a=e.target.closest("[data-act]");if(!a)return;
   const act=a.dataset.act;marcarPop(a);
+  {const v0=_verEstado;const cont=a.closest(".card,#sheet");const ids=idsEn(cont);if(act==="cerrar")olvidarCampos(idsEn(document.getElementById("sheet")));else if(ids.length)setTimeout(()=>{if(_verEstado!==v0){const habia=ids.some(id=>id in _sucio);olvidarCampos(ids);if(habia&&cont&&!cont.closest("#sheet"))render()}},0);if(act==="reg-medio"||act==="reg-tipo")setTimeout(guardarBorrador,0)}
   if(act!=="ir-respaldo"&&a.tagName!=="A")e.preventDefault();
   const val=id=>document.getElementById(id)?.value;
   switch(act){
@@ -1714,7 +1723,7 @@ function datosInforme(ini,fin){
     diaDia,presDiaDia:totalSemanal()/7*diasEf,diasEf};
   R.tAhorro=R.tAporte-R.tRetiro;
   R.tSalio=R.tCash+R.tAjuste+R.tFij+R.tPagos+Math.max(0,R.tAhorro);
-  R.neto=R.tIng-R.tSalio;
+  R.tRetiroNeto=Math.max(0,-R.tAhorro);R.neto=R.tIng-R.tSalio+R.tRetiroNeto;
   // movimientos
   const mv=[];
   for(const x of ingFijos)mv.push({f:x.fecha,t:"Ingreso fijo",d:x.n,m:x.monto,s:1});
@@ -3631,6 +3640,38 @@ function vAnalisis(){
 function I_prom(R){const t=R.gastos.filter(g=>!g.ajuste).reduce((a,g)=>a+g.monto,0);return t/Math.max(1,R.diasEf||R.dias)}
 function anRefrescarEscena(x,y,col){const [ini,fin]=anFechas();const R=datosInforme(ini,fin);const A=analisisInforme(R);teletransportar(document.getElementById("an-escena"),anEscena(R,A),x,y,col)}
 
+/* ===================== Borrador: lo que escribes no se pierde si cambias de app ===================== */
+const BORR_KEY="miplan_borrador_v1",BORR_MIN=30;
+let _sucio={},_modalTipo=null,_borrT=null;
+function campoGuardable(e){return !!(e&&e.id&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)&&!["file","password","hidden","button","submit"].includes(e.type)&&!/^sy-/.test(e.id)&&!/pass|clave|token/i.test(e.id))}
+function valorCampo(e){return Object.assign(e.type==="checkbox"||e.type==="radio"?{c:e.checked}:{v:e.value},{t:Date.now()})}
+function guardarBorrador(){clearTimeout(_borrT);_borrT=setTimeout(()=>{try{const modal=document.getElementById("modal").classList.contains("show")?_modalTipo:null;
+  if(!Object.keys(_sucio).length&&!modal){localStorage.removeItem(BORR_KEY);return}
+  localStorage.setItem(BORR_KEY,JSON.stringify({ts:Date.now(),tab,campos:_sucio,modal,regTipo,regMedio}))}catch(e){}},200)}
+function anotarCampo(e){if(!campoGuardable(e.target))return;_sucio[e.target.id]=valorCampo(e.target);guardarBorrador()}
+document.addEventListener("input",anotarCampo,true);document.addEventListener("change",anotarCampo,true);
+/* al salir de la app se guarda de una vez, sin esperar */
+function guardarBorradorYa(){clearTimeout(_borrT);try{const modal=document.getElementById("modal").classList.contains("show")?_modalTipo:null;if(Object.keys(_sucio).length||modal)localStorage.setItem(BORR_KEY,JSON.stringify({ts:Date.now(),tab,campos:_sucio,modal,regTipo,regMedio}))}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")guardarBorradorYa()});addEventListener("pagehide",guardarBorradorYa);
+/* vuelve a poner lo que habías escrito en los campos que se redibujaron */
+function restaurarCampos(root){if(!root)return 0;let n=0;
+  const lim=Date.now()-BORR_MIN*60000;for(const id in _sucio)if((_sucio[id].t||0)<lim)delete _sucio[id];
+  for(const pasada of [0,1])for(const id in _sucio){const e=root.querySelector("#"+CSS.escape(id));if(!e||!campoGuardable(e))continue;const x=_sucio[id];
+    if("c" in x){if(e.checked!==x.c){e.checked=x.c;n+=pasada?0:1}}
+    else if(e.value!==x.v){if(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===x.v))continue;e.value=x.v;n+=pasada?0:1;if(e.tagName==="SELECT"&&!pasada&&id==="r-cat")llenarRSub()}}
+  const pv=root.querySelector("#s-prev");if(pv&&(_sucio["s-saldo"]||_sucio["s-min"]))try{pv.innerHTML=prevExtracto()}catch(e){}
+  return n}
+function idsEn(el){return el?[...el.querySelectorAll("input,select,textarea")].map(e=>e.id).filter(Boolean):[]}
+function olvidarCampos(ids){let c=false;for(const id of ids)if(id in _sucio){delete _sucio[id];c=true}if(c)guardarBorrador()}
+function recuperarBorrador(){try{const b=JSON.parse(localStorage.getItem(BORR_KEY)||"null");if(!b)return;
+  if(Date.now()-b.ts>BORR_MIN*60000){localStorage.removeItem(BORR_KEY);return}
+  _sucio=b.campos||{};let n=0;
+  if(b.tab&&b.tab!==tab&&ui().tabs[b.tab]!==false&&b.tab!=="analisis"){tab=b.tab;render()}else n+=restaurarCampos(document.getElementById("view"));
+  if(b.tab===tab)n+=0;
+  if(b.modal==="registro"){regTipo=b.regTipo||regTipo;regMedio=b.regMedio||regMedio;abrirRegistro();const sh=document.getElementById("sheet");n+=restaurarCampos(sh);if(_sucio["r-sub"])llenarRSub(_sucio["r-sub"].v)}
+  n+=Object.keys(_sucio).filter(id=>document.getElementById(id)).length?1:0;
+  if(n)setTimeout(()=>toast("Recuperé lo que estabas escribiendo ✓",2600),400)}catch(e){}}
+
 /* ===================== Arranque ===================== */
 S=migrar(lsGet()||DEFAULT_STATE());tomarHuellas();
 try{const _t=apar().inicioTab;if(_t&&ui().tabs[_t]!==false)tab=_t}catch(e){}
@@ -3641,6 +3682,7 @@ conectar();
 sincronizarNotificaciones();
 if(syncCfg().uid){setSync("Sincronizando…");programarSync(600)}
 try{const _a=planRecienAplicado;asegurarPresMes();if(planRecienAplicado&&planRecienAplicado!==_a){guardar();render();setTimeout(()=>toast("Empezó tu presupuesto planificado de "+nomMes(planRecienAplicado)+" ✓",3500),900)}}catch(e){}
+recuperarBorrador();
 popAlAbrir();
 if(ES_WEB&&"serviceWorker" in navigator){addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
 </script>
