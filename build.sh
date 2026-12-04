@@ -2,12 +2,17 @@
 # Genera el proyecto Android (WebView) alrededor de index.html y compila el APK firmado.
 # Lo ejecuta GitHub Actions; no tienes que correrlo tú.
 set -euo pipefail
+# Uso: bash build.sh [archivo.html] [id de la app] [nombre del apk]
+# Sin argumentos construye tu app (index.html -> MiPlan.apk).
 ROOT="$(pwd)"
+FUENTE="${1:-index.html}"
+APP_ID="${2:-com.miplan.tarjetas}"
+SALIDA="${3:-MiPlan.apk}"
 P="$ROOT/android"
 PKG_DIR="$P/app/src/main/java/com/miplan/tarjetas"
 rm -rf "$P"
 mkdir -p "$PKG_DIR" "$P/app/src/main/assets" "$P/app/src/main/res/mipmap-anydpi-v26" "$P/app/src/main/res/drawable" "$P/app/src/main/res/values"
-cp "$ROOT/index.html" "$P/app/src/main/assets/index.html"
+cp "$ROOT/$FUENTE" "$P/app/src/main/assets/index.html"
 
 # Llave de firma fija: permite instalar actualizaciones sin perder tus datos.
 echo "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" | base64 -d > "$P/app/miplan.jks"
@@ -38,7 +43,7 @@ android {
     namespace 'com.miplan.tarjetas'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.miplan.tarjetas'
+        applicationId '$APP_ID'
         minSdk 26
         targetSdk 34
         versionCode $VCODE
@@ -67,6 +72,8 @@ cat > "$P/app/src/main/AndroidManifest.xml" <<'G'
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <application
         android:label="Mi Plan"
         android:icon="@mipmap/ic_launcher"
@@ -179,6 +186,7 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
@@ -558,6 +566,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void programarAvisos(String lista) {
+            Recordatorio.guardarAvisos(MainActivity.this, lista);
+        }
+
+        @JavascriptInterface
         public void programarNotificaciones(boolean on, int hora, int minuto, String plan, String porDefecto) {
             Recordatorio.guardarYProgramar(MainActivity.this, on, hora, minuto, plan, porDefecto);
         }
@@ -640,6 +653,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
+import android.os.Build;
+
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -649,12 +665,20 @@ import java.util.Locale;
 public class Recordatorio extends BroadcastReceiver {
     static final String CANAL = "recordatorios";
     static final String PREFS = "notif";
+    static final String CANAL_V = "vida";
+    static final String PREFS_V = "avisos";
+    static final String AVISO = "com.miplan.tarjetas.AVISO";
 
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
             programar(c);
+            programarAvisos(c);
+            return;
+        }
+        if (AVISO.equals(a)) {
+            mostrarAviso(c, i.getStringExtra("titulo"), i.getStringExtra("texto"), i.getIntExtra("nid", 100));
             return;
         }
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -695,6 +719,73 @@ public class Recordatorio extends BroadcastReceiver {
         }
     }
 
+    /* Recordatorios de Vida: cada uno a su hora exacta */
+    static void mostrarAviso(Context c, String titulo, String texto, int nid) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(CANAL_V, "Recordatorios de Vida", NotificationManager.IMPORTANCE_HIGH);
+        nm.createNotificationChannel(ch);
+        Intent abrir = new Intent(c, MainActivity.class);
+        abrir.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, nid, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = new Notification.Builder(c, CANAL_V)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(titulo == null ? "Mi Plan" : titulo)
+                .setContentText(texto == null ? "" : texto)
+                .setStyle(new Notification.BigTextStyle().bigText(texto == null ? "" : texto))
+                .setContentIntent(pi)
+                .setAutoCancel(true);
+        try {
+            nm.notify(nid, b.build());
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    static void guardarAvisos(Context c, String lista) {
+        c.getSharedPreferences(PREFS_V, Context.MODE_PRIVATE).edit().putString("lista", lista == null ? "[]" : lista).apply();
+        programarAvisos(c);
+    }
+
+    static void programarAvisos(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS_V, Context.MODE_PRIVATE);
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        for (int k = 0; k < 60; k++) {
+            Intent x = new Intent(c, Recordatorio.class);
+            x.setAction(AVISO);
+            PendingIntent viejo = PendingIntent.getBroadcast(c, 1000 + k, x, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+            if (viejo != null) {
+                am.cancel(viejo);
+                viejo.cancel();
+            }
+        }
+        long ahora = System.currentTimeMillis();
+        try {
+            JSONArray a = new JSONArray(p.getString("lista", "[]"));
+            int k = 0;
+            for (int n = 0; n < a.length() && k < 60; n++) {
+                JSONObject o = a.getJSONObject(n);
+                long t = o.optLong("t", 0);
+                if (t <= ahora) continue;
+                Intent x = new Intent(c, Recordatorio.class);
+                x.setAction(AVISO);
+                x.putExtra("titulo", o.optString("titulo", "Mi Plan"));
+                x.putExtra("texto", o.optString("texto", ""));
+                x.putExtra("nid", 1000 + k);
+                PendingIntent pi = PendingIntent.getBroadcast(c, 1000 + k, x, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                boolean exacta = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+                try {
+                    if (exacta) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+                    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+                } catch (SecurityException e) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+                }
+                k++;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     static void guardarYProgramar(Context c, boolean on, int h, int m, String plan, String def) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("on", on).putInt("h", h).putInt("m", m)
@@ -723,5 +814,5 @@ G
 
 cd "$P"
 gradle --no-daemon assembleRelease
-cp "$P/app/build/outputs/apk/release/app-release.apk" "$ROOT/MiPlan.apk"
-echo "APK listo: MiPlan.apk"
+cp "$P/app/build/outputs/apk/release/app-release.apk" "$ROOT/$SALIDA"
+echo "APK listo: $SALIDA"
