@@ -405,17 +405,26 @@ header{padding-top:calc(20px + env(safe-area-inset-top))}
 
 /* ===================== Ambiente espacial (como la portada) ===================== */
 #cielo-app{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;display:none;background:
-  radial-gradient(1100px 650px at 15% 8%,rgba(64,90,255,.26),transparent 60%),radial-gradient(900px 600px at 90% 95%,rgba(0,214,200,.16),transparent 60%),
-  radial-gradient(700px 500px at 75% 25%,rgba(190,90,255,.14),transparent 60%),linear-gradient(180deg,#05060d,#090c1c 60%,#04050a)}
+  radial-gradient(1100px 650px at 15% 8%,rgba(64,90,255,.14),transparent 60%),radial-gradient(900px 600px at 90% 95%,rgba(0,214,200,.08),transparent 60%),
+  linear-gradient(180deg,#020309,#060816 60%,#020308)}
 :root[data-amb=espacio] #cielo-app{display:block}
-#cielo-app canvas{position:absolute;left:0;top:0;width:130%;height:100%;animation:cieloDeriva 140s linear infinite alternate;will-change:transform}
-@keyframes cieloDeriva{to{transform:translateX(-23%)}}
+#cielo-app canvas{position:absolute;left:0;top:0;animation:cieloDeriva 180s linear infinite alternate;will-change:transform}
+@keyframes cieloDeriva{to{transform:translateX(-20%)}}
 #cielo-app .an{position:absolute;left:50%;top:38%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 70%,rgba(120,160,255,.14) 80%,transparent 90%);-webkit-mask:radial-gradient(circle,transparent 49.6%,#000 50%,#000 50.3%,transparent 50.7%);mask:radial-gradient(circle,transparent 49.6%,#000 50%,#000 50.3%,transparent 50.7%);animation:hbGira 60s linear infinite;will-change:transform}
 :root[data-anim=apagada] #cielo-app canvas,:root[data-anim=apagada] #cielo-app .an{animation:none}
-:root[data-amb=espacio] body{background:#05060d}
+:root[data-amb=espacio],:root[data-amb=espacio] body{background:transparent!important}
+:root[data-amb=espacio]{background:#05060d!important}
 :root[data-amb=espacio] header{background:rgba(6,8,20,.94)!important;box-shadow:0 1px 0 rgba(255,255,255,.06);-webkit-backdrop-filter:none;backdrop-filter:none}
 :root[data-amb=espacio] nav{background:rgba(9,12,28,.94)!important;box-shadow:0 -1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
-:root[data-amb=espacio] .card,:root[data-amb=espacio] .vd-meta-card,:root[data-amb=espacio] .vd-card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015)) ,rgba(14,18,42,.82);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 18px 50px -22px rgba(0,0,0,.9)}
+:root[data-amb=espacio] .card,:root[data-amb=espacio] .vd-meta-card,:root[data-amb=espacio] .vd-card{position:relative;background:
+  radial-gradient(120% 90% at 0% 0%,rgba(124,92,255,.20),transparent 55%),
+  radial-gradient(110% 90% at 100% 100%,rgba(34,211,238,.12),transparent 55%),
+  linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.01) 45%),rgba(12,16,40,.52)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(160,180,255,.14),0 24px 60px -24px rgba(0,0,0,.95)!important}
+:root[data-amb=espacio] .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(130deg,rgba(124,92,255,.75),transparent 35%,transparent 65%,rgba(34,211,238,.6));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.55}
+:root[data-amb=espacio] .seg,:root[data-amb=espacio] .chips button,:root[data-amb=espacio] input,:root[data-amb=espacio] select,:root[data-amb=espacio] textarea,:root[data-amb=espacio] .btn.sec,:root[data-amb=espacio] .mini{background-color:rgba(255,255,255,.06)!important}
+:root[data-amb=espacio] .seg button.on,:root[data-amb=espacio] .chips button.on{background:linear-gradient(135deg,rgba(124,92,255,.55),rgba(34,211,238,.35))!important;color:#fff!important}
+:root[data-amb=espacio] .btn:not(.sec):not(.danger){background:linear-gradient(135deg,#7c5cff,#3b82f6 60%,#22d3ee)!important;color:#fff;box-shadow:0 8px 24px -8px rgba(124,92,255,.7)}
 :root[data-amb=espacio] .vd-col{background:rgba(255,255,255,.05)}
 :root[data-amb=espacio] #btn-ajustes,:root[data-amb=espacio] #btn-hub{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#dfe8ff}
 :root[data-amb=espacio] .fab{background:linear-gradient(135deg,#7c5cff,#22d3ee);box-shadow:0 10px 30px rgba(124,92,255,.5)}
@@ -431,7 +440,10 @@ header{padding-top:calc(20px + env(safe-area-inset-top))}
   radial-gradient(900px 600px at 85% 90%,rgba(0,214,200,.20),transparent 60%),
   radial-gradient(700px 500px at 70% 20%,rgba(190,90,255,.16),transparent 60%),
   linear-gradient(180deg,#05060d,#090c1c 60%,#04050a)}
-#hub canvas.hb-estrellas{position:absolute;inset:0;width:100%;height:100%}
+#hub canvas.hb-estrellas{position:absolute;left:0;top:0;height:100%;animation:cieloDeriva 160s linear infinite alternate;will-change:transform}
+.tit{position:absolute;border-radius:50%;pointer-events:none;animation:titila 3s ease-in-out infinite;will-change:opacity}
+@keyframes titila{0%,100%{opacity:.15}50%{opacity:1}}
+:root[data-anim=apagada] .tit{animation:none;opacity:.7}
 #hub .hb-anillo{position:absolute;left:50%;top:44%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;border-radius:50%;pointer-events:none;
   background:conic-gradient(from 0deg,transparent 0 70%,rgba(120,160,255,.18) 80%,transparent 90%);-webkit-mask:radial-gradient(circle,transparent 49.6%,#000 50%,#000 50.3%,transparent 50.7%);mask:radial-gradient(circle,transparent 49.6%,#000 50%,#000 50.3%,transparent 50.7%);animation:hbGira 40s linear infinite;will-change:transform}
 #hub .hb-anillo.b{width:95vmax;height:95vmax;margin:-47.5vmax 0 0 -47.5vmax;animation-duration:26s;animation-direction:reverse;opacity:.7}
@@ -1001,7 +1013,7 @@ function nav(){
   const u=ui();const bA=document.getElementById("btn-ajustes");if(bA)bA.classList.toggle("on",tab==="mas");
   document.getElementById("nav").innerHTML=TABS.filter(t=>u.tabs[t.id]!==false).map(t=>`<button data-tab="${t.id}" class="${t.id===tab?"on":""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${t.i}</svg>${t.t}</button>`).join("");
 }
-document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;sonUI("tap");if(b.dataset.vtab){if(vtab===b.dataset.vtab){vProy=null;vMeta=null}vtab=b.dataset.vtab;window.scrollTo(0,0);render();return}tab=b.dataset.tab;presDraft=null;if(tab!=="presupuesto")presEd="cur";window.scrollTo(0,0);render()});
+document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;sonUI("nav",{i:[...b.parentElement.children].indexOf(b)});if(b.dataset.vtab){if(vtab===b.dataset.vtab){vProy=null;vMeta=null}vtab=b.dataset.vtab;window.scrollTo(0,0);render();return}tab=b.dataset.tab;presDraft=null;if(tab!=="presupuesto")presEd="cur";window.scrollTo(0,0);render()});
 
 function render(){
   if(!S)return;aplicarTema();
@@ -2580,8 +2592,35 @@ function aplicarApariencia(){
   COLS=PALETAS_GRAF[paletaGrafKey()].c.slice();
 }
 let _cieloOk=false;
-function pintarCieloApp(){if(_cieloOk)return;const cv=document.querySelector("#cielo-app canvas");if(!cv)return;_cieloOk=true;const d=Math.min(devicePixelRatio||1,1.5);const W=Math.round(innerWidth*1.3),H=Math.max(innerHeight,600);cv.width=W*d;cv.height=H*d;
-  const g=cv.getContext("2d");g.scale(d,d);const n=Math.round(Math.min(260,W*H/4200));for(let i=0;i<n;i++){const z=Math.random()*.9+.1;g.globalAlpha=.25+.7*z*Math.random();g.fillStyle=Math.random()<.15?"#b9a8ff":Math.random()<.2?"#9ef0ff":"#dfe8ff";const r=z*1.5;g.fillRect(Math.random()*W,Math.random()*H,r,r)}}
+/* ===== Cielo realista: estrellas con brillo y color según su temperatura, la Vía Láctea con polvo, estrellas brillantes con halo y destellos ===== */
+function _elige(a){return a[Math.floor(Math.random()*a.length)]}
+function _gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const COL_EST=[[.08,"#9db4ff"],[.18,"#c6d4ff"],[.52,"#f4f6ff"],[.78,"#fff4e6"],[.92,"#ffe5bf"],[.985,"#ffc996"],[1,"#ff9f7a"]];
+function colEstrella(){const r=Math.random();for(const [p,c] of COL_EST)if(r<=p)return c;return "#fff"}
+function cieloRealista(cv,W,H){const d=Math.min(devicePixelRatio||1,2);cv.width=Math.round(W*d);cv.height=Math.round(H*d);const g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+  const A=W*H;const ang=-0.42+(Math.random()-.5)*.25;const cx=W*(.45+Math.random()*.1),cy=H*(.5+Math.random()*.1);const ux=Math.cos(ang),uy=Math.sin(ang),px=-uy,py=ux;const L=Math.hypot(W,H)*.75,ancho=Math.min(W,H)*.16;
+  // resplandor difuso de la Vía Láctea
+  g.save();g.translate(cx,cy);g.rotate(ang);for(const [k,a,col] of [[3.2,.07,"170,160,255"],[1.8,.09,"255,225,200"],[.9,.11,"255,245,235"]]){const gr=g.createLinearGradient(0,-ancho*k,0,ancho*k);gr.addColorStop(0,`rgba(${col},0)`);gr.addColorStop(.5,`rgba(${col},${a})`);gr.addColorStop(1,`rgba(${col},0)`);g.fillStyle=gr;g.fillRect(-L,-ancho*k,2*L,2*ancho*k)}g.restore();
+  // nubes de color (nebulosas lejanas)
+  for(let i=0;i<5;i++){const t=(Math.random()-.5)*1.6*L,o=_gauss()*ancho*.8;const x=cx+ux*t+px*o,y=cy+uy*t+py*o;const r=ancho*(.8+Math.random()*1.6);const c=_elige(["150,110,255","90,190,255","255,120,170","120,230,220","255,190,140"]);const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,`rgba(${c},${.05+Math.random()*.05})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r)}
+  // polvo de la banda: miles de estrellas diminutas
+  const nb=Math.round(Math.min(70000,A/7));for(let i=0;i<nb;i++){const t=(Math.random()-.5)*2*L,o=_gauss()*ancho*(Math.random()<.7?.55:1.3);const x=cx+ux*t+px*o,y=cy+uy*t+py*o;if(x<0||y<0||x>W||y>H)continue;g.globalAlpha=.08+Math.pow(Math.random(),2)*.45;g.fillStyle=Math.random()<.5?"#fff3e6":"#e6ecff";const s=Math.random()<.9?.6:1;g.fillRect(x,y,s,s)}
+  // franjas de polvo oscuro que cruzan la banda
+  g.globalCompositeOperation="destination-out";for(let i=0;i<46;i++){const t=(Math.random()-.5)*1.7*L,o=_gauss()*ancho*.25;const x=cx+ux*t+px*o,y=cy+uy*t+py*o;const r=ancho*(.15+Math.random()*.45);const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,"rgba(0,0,0,.35)");gr.addColorStop(1,"rgba(0,0,0,0)");g.globalAlpha=1;g.fillStyle=gr;g.save();g.translate(x,y);g.rotate(ang+(Math.random()-.5)*.6);g.scale(2.6,.55);g.translate(-x,-y);g.fillRect(x-r,y-r,2*r,2*r);g.restore()}
+  g.globalCompositeOperation="source-over";
+  // estrellas de campo: la mayoría tenues, pocas brillantes (como el cielo real)
+  const nf=Math.round(Math.min(9000,A/240));for(let i=0;i<nf;i++){const x=Math.random()*W,y=Math.random()*H;const m=Math.pow(Math.random(),3.2);g.globalAlpha=.18+m*.82;g.fillStyle=colEstrella();const s=.5+m*1.5;
+    if(s>1.2){g.beginPath();g.arc(x,y,s*.6,0,6.283);g.fill()}else g.fillRect(x,y,s,s)}
+  // estrellas brillantes con halo y destellos en cruz
+  const nbr=Math.round(Math.min(26,A/45000)+4);for(let i=0;i<nbr;i++){const x=Math.random()*W,y=Math.random()*H;const c=colEstrella();const r=1.5+Math.random()*3.5;g.globalAlpha=1;
+    const gr=g.createRadialGradient(x,y,0,x,y,r*4);gr.addColorStop(0,"rgba(255,255,255,.9)");gr.addColorStop(.12,c);gr.addColorStop(.35,"rgba(160,180,255,.12)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(x-r*4,y-r*4,r*8,r*8);
+    if(Math.random()<.6){g.globalAlpha=.35;g.strokeStyle=c;g.lineWidth=.6;const k=r*(3+Math.random()*4);g.beginPath();g.moveTo(x-k,y);g.lineTo(x+k,y);g.moveTo(x,y-k);g.lineTo(x,y+k);g.stroke()}}
+  g.globalAlpha=1}
+/* unas cuantas estrellas que titilan (capa aparte, solo opacidad: no gasta batería) */
+function titilar(cont,n){cont.querySelectorAll(".tit").forEach(e=>e.remove());for(let i=0;i<n;i++){const e=document.createElement("i");e.className="tit";const c=colEstrella();const s=1+Math.random()*1.8;
+  e.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;width:${s}px;height:${s}px;background:${c};box-shadow:0 0 ${3+s*2}px ${c};animation-duration:${2+Math.random()*4}s;animation-delay:${-Math.random()*5}s`;cont.appendChild(e)}}
+function pintarCieloApp(){if(_cieloOk)return;const cv=document.querySelector("#cielo-app canvas");if(!cv)return;_cieloOk=true;const W=Math.round(Math.max(innerWidth,screen.width||0)*1.3),H=Math.max(innerHeight,screen.height||0,600);
+  cieloRealista(cv,W,H);cv.style.width=W+"px";cv.style.height=H+"px";titilar(document.getElementById("cielo-app"),Math.round(Math.min(40,innerWidth*innerHeight/30000)))}
 
 /* ===================== Celebraciones ===================== */
 function cel(){
@@ -3872,50 +3911,96 @@ function reverb(c){if(_rev&&_rev.context===c)return _rev;const len=Math.round(c.
 /* acorde con voces desafinadas (efecto coro): da el colchón "espacial" */
 function colchon(c,fs,{t=0,dur=2,vol=.05,ataque=.5,rev=1.2,tipo="sine",det=8,filtro=null}={}){for(const f of fs){voz(c,{f,t,dur,vol,tipo,ataque,rev,det:-det,filtro});voz(c,{f:f*1.002,t,dur,vol,tipo,ataque,rev,det,filtro})}}
 /* campana cristalina: fundamental + parcial inarmónico, cola larga */
-function cristal(c,f,{t=0,dur=1.6,vol=.08,rev=1.3}={}){voz(c,{f,t,dur,vol,rev,ataque:.004});voz(c,{f:f*2.76,t,dur:dur*.5,vol:vol*.25,rev,ataque:.003});voz(c,{f:f*5.4,t,dur:dur*.25,vol:vol*.08,rev,ataque:.002})}
-function voz(c,{f=440,f2=null,t=0,dur=.2,vol=.2,tipo="sine",ataque=.008,rev=0,filtro=null,q=1,det=0}){
+function cristal(c,f,{t=0,dur=1.6,vol=.08,rev=1.3,pan=0}={}){voz(c,{f,t,dur,vol,rev,ataque:.004,pan});voz(c,{f:f*2.76,t,dur:dur*.5,vol:vol*.25,rev,ataque:.003,pan});voz(c,{f:f*5.4,t,dur:dur*.25,vol:vol*.08,rev,ataque:.002,pan})}
+function voz(c,{f=440,f2=null,t=0,dur=.2,vol=.2,tipo="sine",ataque=.008,rev=0,filtro=null,q=1,det=0,pan=0,vib=0}){
   const t0=c.currentTime+.01+t;const o=c.createOscillator(),g=c.createGain();o.type=tipo;o.frequency.setValueAtTime(f,t0);if(det)o.detune.value=det;
   if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+dur*.9);
   g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(Math.max(.0002,vol),t0+ataque);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
   let n=o;if(filtro){const fl=c.createBiquadFilter();fl.type=filtro.tipo||"lowpass";fl.frequency.setValueAtTime(filtro.f,t0);if(filtro.f2)fl.frequency.exponentialRampToValueAtTime(filtro.f2,t0+dur);fl.Q.value=q;o.connect(fl);n=fl}
-  n.connect(g);g.connect(c.destination);if(rev){const s=c.createGain();s.gain.value=rev;g.connect(s);s.connect(reverb(c))}
+  if(vib){const l=c.createOscillator(),lg=c.createGain();l.frequency.value=vib;lg.gain.value=f*.006;l.connect(lg).connect(o.frequency);l.start(t0);l.stop(t0+dur+.05)}
+  n.connect(g);let sal=g;if(pan&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=Math.max(-1,Math.min(1,pan));g.connect(pn);sal=pn}sal.connect(c.destination);if(rev){const s=c.createGain();s.gain.value=rev;g.connect(s);s.connect(reverb(c))}
   o.start(t0);o.stop(t0+dur+.05)}
-function ruido(c,{t=0,dur=.4,vol=.15,f=800,f2=4000,tipo="bandpass",q=1.2,rev=0}){
+function ruido(c,{t=0,dur=.4,vol=.15,f=800,f2=4000,tipo="bandpass",q=1.2,rev=0,pan=0}){
   const t0=c.currentTime+.01+t;const len=Math.round(c.sampleRate*dur),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
   const s=c.createBufferSource();s.buffer=b;const fl=c.createBiquadFilter();fl.type=tipo;fl.Q.value=q;fl.frequency.setValueAtTime(f,t0);fl.frequency.exponentialRampToValueAtTime(f2,t0+dur);
   const g=c.createGain();g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+dur*.35);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
-  s.connect(fl).connect(g).connect(c.destination);if(rev){const r=c.createGain();r.gain.value=rev;g.connect(r);r.connect(reverb(c))}s.start(t0);s.stop(t0+dur+.05)}
+  s.connect(fl).connect(g);if(pan&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pan;g.connect(pn).connect(c.destination)}else g.connect(c.destination);if(rev){const r=c.createGain();r.gain.value=rev;g.connect(r);r.connect(reverb(c))}s.start(t0);s.stop(t0+dur+.05)}
+
+/* ===== Motor generativo: cada sonido sale de una armonía que va cambiando, nunca suena igual dos veces ===== */
+const ARM={tonica:62,i:0,n:0,t:0,tono:0,
+  /* progresión en Re lidio (acordes extendidos, sonoridad "espacial"): Dmaj9 · Bm11 · Gmaj9(#11) · Asus2 · F#m7 · Em9 · Cmaj7(#11) prestado */
+  prog:[[0,4,7,11,14],[-3,0,2,7,9],[-7,-3,0,2,6],[-5,0,2,7,11],[-8,-5,-1,2,7],[-10,-5,-3,0,4],[-2,2,5,9,12]]};
+const _al=a=>a[Math.floor(Math.random()*a.length)],_rn=(a,b)=>a+Math.random()*(b-a);
+function mtf(m){return 440*Math.pow(2,(m-69)/12)}
+function armAvanza(fuerte){const ahora=performance.now();ARM.n++;
+  if(fuerte||ARM.n%6===0||ahora-ARM.t>11000){ARM.i=(ARM.i+(Math.random()<.75?1:2))%ARM.prog.length;if(Math.random()<.08)ARM.tono=_al([0,0,2,-2,5,-5])}ARM.t=ahora}
+function acordeAct(){return ARM.prog[ARM.i]}
+function notaG(k,oct){const a=acordeAct(),n=a.length;const o=Math.floor(k/n),idx=((k%n)+n)%n;return mtf(ARM.tonica+ARM.tono+a[idx]+12*(o+(oct||0)))}
+let _mel=5,_dir=1;
+function pasoMel(){if(Math.random()<.22)_dir=-_dir;_mel+=_dir*_al([1,1,1,2,2,3]);if(_mel>12){_mel=12;_dir=-1}if(_mel<1){_mel=1;_dir=1}return _mel}
+/* campana FM: brillo metálico distinto según la relación del modulador */
+function fmCampana(c,f,{t=0,dur=1.8,vol=.06,ratio=3.5,idx=2.2,rev=1.2,pan=0}={}){const t0=c.currentTime+.01+t;const car=c.createOscillator(),mod=c.createOscillator(),mg=c.createGain(),g=c.createGain();
+  car.frequency.value=f;mod.frequency.value=f*ratio;mg.gain.setValueAtTime(f*idx,t0);mg.gain.exponentialRampToValueAtTime(f*.02,t0+dur*.7);mod.connect(mg).connect(car.frequency);
+  g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+.005);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);car.connect(g);
+  let sal=g;if(pan&&c.createStereoPanner){const pn=c.createStereoPanner();pn.pan.value=pan;g.connect(pn);sal=pn}sal.connect(c.destination);if(rev){const r=c.createGain();r.gain.value=rev;g.connect(r);r.connect(reverb(c))}
+  car.start(t0);mod.start(t0);car.stop(t0+dur+.05);mod.stop(t0+dur+.05)}
+/* gota: nota que cae medio tono, como agua en una cueva */
+function gota(c,f,o={}){voz(c,Object.assign({f:f*1.07,f2:f,dur:.9,vol:.06,ataque:.004,rev:1.2},o))}
+/* timbres de "toque": se elige uno al azar, con nota de la melodía, paneo y brillo distintos */
+const TIMBRES={
+  cristal:(c,f,v,p)=>cristal(c,f,{dur:_rn(.8,1.4),vol:v*.05,pan:p}),
+  fm:(c,f,v,p)=>fmCampana(c,f,{dur:_rn(.9,1.6),vol:v*.035,ratio:_al([1.4,2.01,3.5,4.2,5.19]),idx:_rn(1.2,3),pan:p}),
+  quinta:(c,f,v,p)=>{cristal(c,f,{dur:1,vol:v*.035,pan:p});cristal(c,f*1.5,{t:.045,dur:1.2,vol:v*.03,pan:-p})},
+  aliento:(c,f,v,p)=>{voz(c,{f,dur:1.1,vol:v*.035,ataque:.06,rev:1.3,pan:p,vib:5});ruido(c,{dur:.6,vol:v*.015,f:f*2,f2:f*4,q:6,rev:1,pan:p})},
+  gota:(c,f,v,p)=>gota(c,f,{vol:v*.05,pan:p}),
+  armonico:(c,f,v,p)=>{voz(c,{f:f*2,dur:1.2,vol:v*.025,ataque:.01,rev:1.4,pan:p});voz(c,{f:f*3,dur:.9,vol:v*.012,ataque:.01,rev:1.4,pan:-p})},
+  pulso:(c,f,v,p)=>{for(let k=0;k<3;k++)cristal(c,f*(k===2?2:1),{t:k*.07,dur:.6,vol:v*.03*(1-k*.25),pan:p*(k%2?-1:1)})},
+  vidrio:(c,f,v,p)=>fmCampana(c,f*2,{dur:.7,vol:v*.025,ratio:7.1,idx:.8,pan:p})
+};
+function toqueGen(c,v,{suave=false,grado=null,set=null}={}){armAvanza();const k=grado!=null?grado:pasoMel();const f=notaG(k,grado!=null?0:0);const L=set||Object.keys(TIMBRES);const tb=_al(suave?L.filter(x=>x!=="pulso"):L);TIMBRES[tb](c,f,v,_rn(-.55,.55))}
+function arpegioGen(c,v,{n=3,sube=true,t0=0,oct=0,sep=.075,tim="cristal",largo=1.6,vol=.055}={}){const base=_al([2,3,4,5]);const orden=[];for(let i=0;i<n;i++)orden.push(base+(sube?i:-i)*_al([1,1,2]));
+  orden.forEach((k,i)=>{const f=notaG(k,oct);const p=(i/(n-1||1))*1.2-.6;if(tim==="fm")fmCampana(c,f,{t:t0+i*sep,dur:largo,vol:v*vol*.7,ratio:_al([3.5,2.01,5.19]),pan:p});else cristal(c,f,{t:t0+i*sep,dur:largo,vol:v*vol,pan:p})})}
+function colchonGen(c,v,{t=0,dur=2.4,vol=.028,oct=-1,tipo="sine",ataque=.4,filtro=null,det=8}={}){const a=acordeAct();const fs=_al([[0,1,2],[0,2,3],[1,2,4],[0,1,2,3]]).map(i=>mtf(ARM.tonica+ARM.tono+a[i]+12*oct));colchon(c,fs,{t,dur,vol:v*vol,ataque,tipo,filtro,det,rev:1.4})}
+const INTROS=[
+  (c,v)=>{armAvanza(true);voz(c,{f:mtf(ARM.tonica-24+ARM.tono),dur:5.6,vol:v*.2,ataque:1.8,rev:.5});ruido(c,{dur:4.2,vol:v*.05,f:120,f2:3200,q:.7,rev:1.2});colchonGen(c,v,{t:1.2,dur:4.6,vol:.03,ataque:1.6,tipo:"triangle",filtro:{f:1800}});
+    for(let i=0;i<7;i++)cristal(c,notaG(9-i,0),{t:2.1+i*.23,dur:3,vol:v*.045,rev:1.6,pan:Math.sin(i)*.6})},
+  (c,v)=>{armAvanza(true);voz(c,{f:mtf(ARM.tonica-19+ARM.tono),f2:mtf(ARM.tonica-12+ARM.tono),dur:4.5,vol:v*.14,ataque:1.2,rev:.7});ruido(c,{dur:3.6,vol:v*.06,f:6000,f2:200,q:.8,rev:1.3});
+    colchonGen(c,v,{t:.8,dur:4.5,vol:.03,ataque:1.4,tipo:"sawtooth",filtro:{f:300,f2:2800},det:12});for(let i=0;i<6;i++)fmCampana(c,notaG(3+i*_al([1,2]),1),{t:1.6+i*.28,dur:2.6,vol:v*.03,ratio:3.5,pan:(i%2?.5:-.5)})},
+  (c,v)=>{armAvanza(true);for(let i=0;i<4;i++)voz(c,{f:mtf(ARM.tonica-24+[0,7,12,19][i]+ARM.tono),t:i*.35,dur:5-i*.3,vol:v*.07,ataque:1,rev:1});ruido(c,{t:.5,dur:3.8,vol:v*.04,f:300,f2:9000,q:1.4,rev:1.4});
+    arpegioGen(c,v,{n:6,t0:2,sep:.16,largo:2.6,vol:.05});voz(c,{f:notaG(12,1),t:3.4,dur:2.4,vol:v*.015,ataque:.8,rev:1.6})},
+  (c,v)=>{armAvanza(true);ruido(c,{dur:5,vol:v*.06,f:80,f2:2000,q:.6,rev:1.3});colchonGen(c,v,{t:.2,dur:5.2,vol:.032,ataque:2.2,tipo:"triangle",oct:-2});colchonGen(c,v,{t:1.6,dur:3.8,vol:.022,ataque:1.2,oct:0});
+    for(let i=0;i<9;i++)cristal(c,notaG(_al([4,5,6,7,8,9,10]),0),{t:2+Math.random()*2.2,dur:2.6,vol:v*.03,pan:_rn(-.8,.8)})}
+];
 const SON_UI={
-  cosmico:{ /* inspirado en el arranque de las consolas de los 2000: graves profundos, viento, colchón y cristales con eco largo */
-    tap:(c,v)=>{cristal(c,1568,{dur:1.1,vol:v*.05,rev:1.1});ruido(c,{dur:.5,vol:v*.012,f:2500,f2:6000,rev:.8})},
-    ok:(c,v)=>{colchon(c,[659.25,987.8],{dur:1.6,vol:v*.035,ataque:.03,rev:1.3});cristal(c,1318.5,{t:.06,dur:1.8,vol:v*.07});cristal(c,1975.5,{t:.16,dur:2,vol:v*.05})},
-    atras:(c,v)=>{cristal(c,1975.5,{dur:1.2,vol:v*.05});cristal(c,1318.5,{t:.12,dur:1.6,vol:v*.05});ruido(c,{dur:.8,vol:v*.015,f:4000,f2:600,rev:1})},
-    check:(c,v)=>{[1318.5,1661.2,1975.5,2637].forEach((f,i)=>cristal(c,f,{t:i*.07,dur:1.8,vol:v*.055}));colchon(c,[329.6,493.9],{dur:1.8,vol:v*.025,ataque:.05})},
-    error:(c,v)=>{colchon(c,[146.8,155.6],{dur:1.2,vol:v*.06,ataque:.04,tipo:"triangle",det:4,filtro:{f:900}})},
-    entrar:(c,v)=>{voz(c,{f:55,f2:82.4,dur:2.6,vol:v*.16,ataque:.5,rev:.7});ruido(c,{dur:1.6,vol:v*.07,f:180,f2:7000,q:.9,rev:1});
-      colchon(c,[220,329.6,440,493.9],{t:.25,dur:3,vol:v*.03,ataque:.6,rev:1.4});[1760,2217.5,2637,3520].forEach((f,i)=>cristal(c,f,{t:.55+i*.11,dur:2.4,vol:v*.04}))},
-    arranque:(c,v)=>{voz(c,{f:41.2,dur:5.6,vol:v*.2,ataque:1.8,rev:.5});voz(c,{f:55,dur:5.2,vol:v*.12,ataque:2,rev:.7});
-      ruido(c,{dur:4.2,vol:v*.05,f:120,f2:3200,q:.7,rev:1.2});ruido(c,{t:1.4,dur:3,vol:v*.03,f:3000,f2:9000,q:2,rev:1.4});
-      colchon(c,[110,164.8,220,261.6,329.6],{t:1.2,dur:4.6,vol:v*.026,ataque:1.6,rev:1.5,tipo:"triangle",filtro:{f:1800}});
-      [2637,1975.5,1661.2,1318.5,2093,2637,3951].forEach((f,i)=>cristal(c,f,{t:2.1+i*.23,dur:3,vol:v*.045,rev:1.6}));voz(c,{f:5274,t:3.4,dur:2.6,vol:v*.012,ataque:.8,rev:1.6})},
-    exito:(c,v)=>{colchon(c,[261.6,392,523.25,659.25],{dur:3,vol:v*.03,ataque:.25,rev:1.4});[1046.5,1318.5,1568,2093,2637].forEach((f,i)=>cristal(c,f,{t:.1+i*.09,dur:2.4,vol:v*.06}))}
+  cosmico:{ /* generativo: notas y timbres distintos cada vez, dentro de una armonía espacial que va cambiando */
+    tap:(c,v)=>toqueGen(c,v,{suave:true}),
+    nav:(c,v,x)=>toqueGen(c,v,{grado:3+((x&&x.i)||0)*2,set:["cristal","fm","quinta","vidrio","armonico"]}),
+    ok:(c,v)=>{armAvanza();colchonGen(c,v,{dur:1.8,vol:.024,ataque:.05,oct:0});arpegioGen(c,v,{n:_al([2,3,3,4]),sep:_rn(.05,.1),tim:_al(["cristal","fm"])})},
+    atras:(c,v)=>{armAvanza();arpegioGen(c,v,{n:_al([2,3]),sube:false,sep:.09,largo:1.4,vol:.045,tim:_al(["cristal","fm"])});ruido(c,{dur:.8,vol:v*.012,f:4000,f2:600,rev:1})},
+    check:(c,v,x)=>{armAvanza();const r=Math.min(6,(x&&x.racha)||0);arpegioGen(c,v,{n:3+Math.min(3,r),oct:r>=3?1:0,sep:.06,largo:1.8});colchonGen(c,v,{dur:1.8,vol:.02,ataque:.05})},
+    error:(c,v)=>{const f=mtf(ARM.tonica-14+ARM.tono);colchon(c,[f,f*1.06],{dur:1.2,vol:v*.06,ataque:.04,tipo:"triangle",det:4,filtro:{f:900}})},
+    entrar:(c,v)=>{armAvanza(true);voz(c,{f:mtf(ARM.tonica-24+ARM.tono),f2:mtf(ARM.tonica-17+ARM.tono),dur:2.6,vol:v*.15,ataque:.5,rev:.7});ruido(c,{dur:1.6,vol:v*.07,f:_al([150,300]),f2:_al([5000,8000]),q:.9,rev:1,pan:_rn(-.4,.4)});
+      colchonGen(c,v,{t:.25,dur:3,vol:.03,ataque:.6});arpegioGen(c,v,{n:_al([4,5]),t0:.55,sep:_rn(.08,.14),oct:1,largo:2.4,vol:.04,tim:_al(["cristal","fm"])})},
+    arranque:(c,v)=>_al(INTROS)(c,v),
+    exito:(c,v)=>{armAvanza(true);colchonGen(c,v,{dur:3,vol:.03,ataque:.25,oct:-1});colchonGen(c,v,{t:.1,dur:2.6,vol:.02,ataque:.2,oct:0});arpegioGen(c,v,{n:5,t0:.1,sep:.09,oct:1,largo:2.4,vol:.055})}
   },
-  nebulosa:{ /* más sintetizador: barridos y colchones que se abren */
-    tap:(c,v)=>{voz(c,{f:880,f2:1320,dur:.7,vol:v*.04,tipo:"triangle",rev:1.2,filtro:{f:900,f2:4000}})},
-    ok:(c,v)=>{colchon(c,[523.25,783.99,1046.5],{dur:1.6,vol:v*.03,ataque:.06,tipo:"sawtooth",det:12,filtro:{f:700,f2:4200}})},
-    atras:(c,v)=>{colchon(c,[783.99,523.25],{dur:1.3,vol:v*.03,ataque:.05,tipo:"sawtooth",det:12,filtro:{f:3500,f2:600}})},
-    check:(c,v)=>{[659.25,987.8,1318.5].forEach((f,i)=>voz(c,{f,t:i*.08,dur:1.4,vol:v*.04,tipo:"triangle",rev:1.3}));ruido(c,{dur:1,vol:v*.02,f:2000,f2:8000,rev:1.2})},
-    error:(c,v)=>{colchon(c,[110,116.5],{dur:1,vol:v*.05,ataque:.03,tipo:"sawtooth",det:5,filtro:{f:600}})},
-    entrar:(c,v)=>{ruido(c,{dur:1.8,vol:v*.08,f:100,f2:9000,q:1.1,rev:1.1});colchon(c,[110,165,220,330],{t:.2,dur:2.8,vol:v*.03,ataque:.7,tipo:"sawtooth",det:14,filtro:{f:300,f2:3500}})},
-    arranque:(c,v)=>{colchon(c,[55,82.4,110],{dur:5,vol:v*.05,ataque:2,tipo:"sawtooth",det:10,filtro:{f:120,f2:2400}});ruido(c,{dur:4.5,vol:v*.05,f:150,f2:6000,q:.8,rev:1.3});
-      colchon(c,[220,277.2,329.6,415.3],{t:1.8,dur:3.6,vol:v*.028,ataque:1.2,tipo:"triangle",det:9});[1318.5,1661.2,2217.5,2637].forEach((f,i)=>cristal(c,f,{t:2.6+i*.2,dur:2.6,vol:v*.04}))},
-    exito:(c,v)=>{colchon(c,[261.6,329.6,392,523.25],{dur:2.6,vol:v*.03,ataque:.2,tipo:"sawtooth",det:12,filtro:{f:800,f2:5000}});[1046.5,1568,2093].forEach((f,i)=>cristal(c,f,{t:.3+i*.12,dur:2,vol:v*.05}))}
+  nebulosa:{ /* sintetizador: colchones que se abren y cierran, en la misma armonía cambiante */
+    tap:(c,v)=>{armAvanza();const f=notaG(pasoMel());voz(c,{f,f2:f*_al([1,1.5,2]),dur:.8,vol:v*.04,tipo:_al(["triangle","sawtooth"]),rev:1.2,filtro:{f:_al([700,1200]),f2:_al([3000,5000])},pan:_rn(-.6,.6)})},
+    nav:(c,v,x)=>{armAvanza();const f=notaG(3+((x&&x.i)||0)*2);voz(c,{f,dur:.9,vol:v*.04,tipo:"sawtooth",rev:1.2,filtro:{f:600,f2:3500},det:_rn(-8,8)})},
+    ok:(c,v)=>{armAvanza();colchonGen(c,v,{dur:1.6,vol:.03,ataque:.06,tipo:"sawtooth",oct:0,det:12,filtro:{f:700,f2:_rn(3000,5500)}})},
+    atras:(c,v)=>{armAvanza();colchonGen(c,v,{dur:1.3,vol:.028,ataque:.05,tipo:"sawtooth",oct:0,det:12,filtro:{f:3500,f2:500}})},
+    check:(c,v,x)=>{armAvanza();arpegioGen(c,v,{n:3+Math.min(3,(x&&x.racha)||0),sep:.08,tim:"fm",largo:1.5});ruido(c,{dur:1,vol:v*.02,f:2000,f2:8000,rev:1.2})},
+    error:(c,v)=>{const f=mtf(ARM.tonica-26);colchon(c,[f,f*1.06],{dur:1,vol:v*.05,ataque:.03,tipo:"sawtooth",det:5,filtro:{f:600}})},
+    entrar:(c,v)=>{armAvanza(true);ruido(c,{dur:1.8,vol:v*.08,f:100,f2:9000,q:1.1,rev:1.1});colchonGen(c,v,{t:.2,dur:2.8,vol:.03,ataque:.7,tipo:"sawtooth",det:14,filtro:{f:300,f2:3500}})},
+    arranque:(c,v)=>_al(INTROS)(c,v),
+    exito:(c,v)=>{armAvanza(true);colchonGen(c,v,{dur:2.6,vol:.03,ataque:.2,tipo:"sawtooth",det:12,filtro:{f:800,f2:5000}});arpegioGen(c,v,{n:4,t0:.3,sep:.12,tim:"fm",oct:1})}
   },
-  cristal:{ /* suave y discreto, siempre con eco */
-    tap:(c,v)=>cristal(c,2093,{dur:.9,vol:v*.035,rev:.9}),ok:(c,v)=>{cristal(c,1568,{dur:1.3,vol:v*.06});cristal(c,2349.3,{t:.09,dur:1.5,vol:v*.05})},atras:(c,v)=>{cristal(c,2349.3,{dur:1,vol:v*.04});cristal(c,1568,{t:.09,dur:1.3,vol:v*.04})},
-    check:(c,v)=>[1568,1975.5,2349.3].forEach((f,i)=>cristal(c,f,{t:i*.06,dur:1.4,vol:v*.05})),error:(c,v)=>cristal(c,392,{dur:1,vol:v*.08}),
-    entrar:(c,v)=>{[1046.5,1568,2093,3136].forEach((f,i)=>cristal(c,f,{t:i*.1,dur:2,vol:v*.045}));ruido(c,{dur:1.2,vol:v*.025,f:800,f2:7000,rev:1})},arranque:(c,v)=>[784,1046.5,1318.5,1568,2093].forEach((f,i)=>cristal(c,f,{t:i*.25,dur:3,vol:v*.05,rev:1.5})),
-    exito:(c,v)=>[1046.5,1318.5,1568,2093].forEach((f,i)=>cristal(c,f,{t:i*.09,dur:2,vol:v*.06}))
+  cristal:{ /* solo campanas, suave */
+    tap:(c,v)=>toqueGen(c,v,{suave:true,set:["cristal","gota","vidrio","armonico"]}),nav:(c,v,x)=>toqueGen(c,v,{grado:3+((x&&x.i)||0)*2,set:["cristal","vidrio"]}),
+    ok:(c,v)=>arpegioGen(c,v,{n:2,sep:.09,vol:.05}),atras:(c,v)=>arpegioGen(c,v,{n:2,sube:false,sep:.09,vol:.04}),
+    check:(c,v,x)=>arpegioGen(c,v,{n:3+Math.min(2,(x&&x.racha)||0),sep:.06,vol:.05}),error:(c,v)=>cristal(c,mtf(ARM.tonica-12),{dur:1,vol:v*.08}),
+    entrar:(c,v)=>{armAvanza(true);arpegioGen(c,v,{n:5,sep:.1,largo:2,vol:.045});ruido(c,{dur:1.2,vol:v*.025,f:800,f2:7000,rev:1})},arranque:(c,v)=>{armAvanza(true);arpegioGen(c,v,{n:6,sep:.25,largo:3,vol:.05})},
+    exito:(c,v)=>{armAvanza(true);arpegioGen(c,v,{n:5,sep:.09,oct:1,largo:2,vol:.06})}
   },
   pista:{
     tap:(c,v)=>{voz(c,{f:2400,dur:.035,vol:v*.12,tipo:"square",filtro:{tipo:"highpass",f:1500}});voz(c,{f:1200,dur:.05,vol:v*.08,tipo:"triangle"})},
@@ -3937,9 +4022,11 @@ const SON_UI={
 };
 const SON_UI_N={cosmico:"Cósmico (intro de consola)",nebulosa:"Nebulosa",cristal:"Cristal (suave)",pista:"Pista (carreras)",clasico:"Clásico",apagado:"Sin sonidos"};
 let _sonUlt=0;
-function sonUI(tipo){try{const C=cel();const est=uiSon();if(!C.sonido||est==="apagado")return;if(window.__noFx&&tipo!=="test")return;
-  const ahora=performance.now();if(tipo==="tap"&&ahora-_sonUlt<60)return;_sonUlt=ahora;const c=audio();if(!c)return;const v=Math.max(.05,Math.min(1,C.volumen));
-  const S2=SON_UI[est]||SON_UI.cosmico;(S2[tipo]||S2.tap)(c,v)}catch(e){}}
+let _rachaSon=0,_rachaT=0;
+function sonUI(tipo,x){try{const C=cel();const est=uiSon();if(!C.sonido||est==="apagado")return;if(window.__noFx&&tipo!=="test")return;
+  const ahora=performance.now();if((tipo==="tap"||tipo==="nav")&&ahora-_sonUlt<60)return;_sonUlt=ahora;const c=audio();if(!c)return;const v=Math.max(.05,Math.min(1,C.volumen));
+  if(tipo==="check"){_rachaSon=ahora-_rachaT<25000?_rachaSon+1:0;_rachaT=ahora;x=Object.assign({racha:_rachaSon},x||{})}
+  const S2=SON_UI[est]||SON_UI.cosmico;(S2[tipo]||S2.tap)(c,v,x||{})}catch(e){}}
 /* los estilos nuevos también sirven para celebrar pagos */
 SONIDOS.cosmico={n:"Cósmico",f:(c,t,v)=>SON_UI.cosmico.exito(c,v)};SONIDOS.nebulosa={n:"Nebulosa",f:(c,t,v)=>SON_UI.nebulosa.exito(c,v)};
 SONIDOS.pista={n:"Pista",f:(c,t,v)=>SON_UI.pista.exito(c,v)};
@@ -4072,12 +4159,7 @@ function pintarHub(intro){const el=document.getElementById("hub");if(!el)return;
     <div class="hb-pie"><span id="hb-sync">${esc((document.getElementById("sync")||{}).textContent||"")}</span><span>Toca una zona para entrar</span></div></div>`;
   el.classList.add("show");el.classList.remove("saliendo");document.body.style.overflow="hidden";
   estrellasHub(el.querySelector("canvas"));clearInterval(_hubReloj);_hubReloj=setInterval(()=>{const r=document.getElementById("hb-hora");if(r)r.textContent=new Date().toTimeString().slice(0,5)},10000)}
-function estrellasHub(cv){cancelAnimationFrame(_hubRaf);if(!cv)return;const g=cv.getContext("2d");const d=Math.min(devicePixelRatio||1,1.5);const W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;
-  const n=Math.round(Math.min(180,W*H/5000));const st=[];for(let i=0;i<n;i++)st.push({x:Math.random()*W,y:Math.random()*H,z:Math.random()*.9+.1,tw:Math.random()*6});
-  const quieto=nivelAnim()==="apagada";let last=performance.now();
-  (function paso(t){const dt=Math.min(50,t-last)/16.7;last=t;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
-    for(const s of st){if(!quieto){s.x-=.08*s.z*dt;if(s.x<0)s.x=W}const a=.35+.65*Math.abs(Math.sin(t/900+s.tw));g.globalAlpha=a*s.z;g.fillStyle="#cfe0ff";g.fillRect(s.x,s.y,s.z*1.6,s.z*1.6)}
-    if(!quieto&&document.getElementById("hub").classList.contains("show"))_hubRaf=requestAnimationFrame(paso)})(last)}
+function estrellasHub(cv){cancelAnimationFrame(_hubRaf);if(!cv)return;const W=Math.round(cv.clientWidth*1.25),H=cv.clientHeight;cieloRealista(cv,W,H);cv.style.width=W+"px";titilar(cv.parentElement,Math.round(Math.min(45,W*H/26000)))}
 function abrirHub(intro){setArea(area);window.scrollTo(0,0);pintarHub(intro);if(intro)setTimeout(()=>sonUI("arranque"),250)}
 function entrarArea(a,btn){const el=document.getElementById("hub");sonUI("entrar");if(btn)btn.classList.add("elegida");
   const fin=()=>{el.classList.remove("show","saliendo");el.innerHTML="";document.body.style.overflow="";cancelAnimationFrame(_hubRaf);clearInterval(_hubReloj)};
