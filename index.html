@@ -750,6 +750,9 @@ function migrar(o){
   for(const g of (o.gastos||[])) if(g.cat==="Otro (fuera del presupuesto)") g.cat="Otro";
   for(const [k,lista] of [["ingresosRecibidos",o.config.ingresos],["fijosPagados",o.config.fijos]])for(const mk in (o[k]||{}))for(const n in o[k][mk])if(o[k][mk][n]===true){const x=lista.find(z=>z.n===n);if(x)o[k][mk][n]=num(x.v)}
   for(const f of o.config.fijos){ if(f.dia==null){ if(f.n==="Arriendo")f.dia=5; else if(f.n==="Servicios")f.dia=15; } }
+  if(Array.isArray(o.vPend)&&o.vPend.length){o.vTareas=o.vTareas||[];const bo=o.borrados||{};const ya=new Set(o.vTareas.map(t=>t&&t.id));
+    for(const x of o.vPend){if(!x||!x.id||bo[x.id]||ya.has(x.id))continue;o.vTareas.push({id:x.id,ts:x.ts||Date.now(),t:x.t||"",notas:x.nota||"",fecha:"",hora:"",aviso:null,prio:4,etiquetas:[],proyecto:"",repetir:"",estado:x.hecho?"hecho":"pendiente",hecha:!!x.hecho,hechaEn:x.hechoEn||null,subtareas:[],meta:""});ya.add(x.id)}
+    o.vPend=[]}
   return o;
 }
 
@@ -1731,7 +1734,7 @@ document.addEventListener("click",async e=>{
       S.fijosFecha=S.fijosFecha||{};S.fijosFecha[mk]=S.fijosFecha[mk]||{};if(fp[n]&&mk===mkHoy())S.fijosFecha[mk][n]=hoy();else delete S.fijosFecha[mk][n];guardar();break}
     case "del-extra": marcarBorrado(a.dataset.id);S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
     case "del-ahorro": marcarBorrado(a.dataset.id);S.ahorro=S.ahorro.filter(x=>x.id!==a.dataset.id);guardar();toast("Movimiento borrado");break;
-    case "abrir-registro": if(area==="vida"){abrirTarea(null,{fecha:vtab==="hoy"?hoy():"",proyecto:vtab==="proyectos"&&vProy?vProy:"",meta:vtab==="metas"&&vMeta?vMeta:""});break}abrirRegistro(a.dataset.tipo);break;
+    case "abrir-registro": if(area==="vida"){if(vtab==="compras"){abrirCompraNueva();break}if(vtab==="habitos"&&!vEnfoqueAbierto()){abrirHabito(null);break}if(vtab==="metas"&&!vMeta){abrirMeta(null);break}if(vtab==="proyectos"&&!vProy){abrirProyecto(null);break}abrirTarea(null,{fecha:vtab==="hoy"&&vDia?vDia:"",proyecto:vtab==="proyectos"&&vProy?vProy:"",meta:vtab==="metas"&&vMeta?vMeta:""});break}abrirRegistro(a.dataset.tipo);break;
     case "reg-tipo": regTipo=a.dataset.t;refrescarRegistro();break;
     case "reg-medio": regMedio=a.dataset.m;refrescarRegistro();break;
     case "reg-ah": regAh=a.dataset.m;refrescarRegistro();break;
@@ -2314,7 +2317,7 @@ function planNotificaciones(){
     if(N.venc&&dia===1&&S.deudas.some(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0)){lineas.push(`Empieza ${MESES_L[dt.getMonth()]}: si ya te llegó el sueldo, paga hoy tus deudas. Inicio te dice cuánto va a cada una.`);titulo=titulo||"Hoy se pagan las deudas"}
     {const ultD=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(N.fondoFin!==false&&dia===ultD&&!(S.cierres||{})[mk]){const esHoyMes=mk===mkHoy();const q=esHoyMes?quedaMes(mk):0;if(!esHoyMes||q>=1000)lineas.push(`Último día de ${MESES_L[dt.getMonth()]}${q>0?`: según lo que anotaste te quedan ${$$(q)}`:""}. Si no los vas a gastar, pásalos al fondo de emergencia desde Inicio.`);titulo=titulo||"Cierre de mes"}}
     if(N.renta!==false&&dt.getMonth()===1&&(dia===1||dia===15)){lineas.push(`Renta ${dt.getFullYear()-1}: pide tus certificados (empleador, bancos, cesantías, pensión y tarjetas) y márcalos en Ajustes › Renta.`);titulo=titulo||"Certificados para la renta"}
-    try{if(dt.getDay()===num(vcfg().diaOrden)&&pendAbiertos().length){lineas.push(`Hoy es tu día de ordenar pendientes (${pendAbiertos().length}). Abre Vida › Pendientes y toca "Ordenar ahora".`);titulo=titulo||"Día de ordenar"}}catch(e){}
+    try{if(dt.getDay()===num(vcfg().diaOrden)&&porOrdenar().length){lineas.push(`Hoy es tu día de ordenar pendientes (${porOrdenar().length}). Abre Vida › Pendientes y toca "Ordenar ahora".`);titulo=titulo||"Día de ordenar"}}catch(e){}
     try{const fM=hoy(man);const ts=(S.vTareas||[]).filter(t=>!t.hecha&&t.fecha===fM);if(ts.length){lineas.push(`Mañana en Vida: ${ts.length===1?"1 tarea":ts.length+" tareas"} (${ts.slice(0,3).map(t=>t.t).join(", ")}${ts.length>3?"…":""}).`);titulo=titulo||"Tu día de mañana"}}catch(e){}
     if(N.lunes&&dt.getDay()===1){lineas.push("Nueva semana: mira en Semana cuánto te toca gastar y cómo te fue la anterior.");titulo=titulo||"Nueva semana"}
     if(N.respaldo&&dt.getDay()===0){lineas.push("Domingo de respaldo: Ajustes → Respaldo → Compartir a Drive.");titulo=titulo||"Respaldo semanal"}
@@ -4034,7 +4037,8 @@ let area="fin";
 function setArea(a){area=a;document.documentElement.dataset.area=a;try{aplicarTema()}catch(e){}const ch=document.getElementById("zona-chip");if(ch)ch.textContent=a==="vida"?"Vida":"Finanzas"}
 function vcfg(){S.config.vida=Object.assign({abrirEn:"hub",intro:true,diaOrden:0},S.config.vida||{});return S.config.vida}
 function vPe(){return S.vPend||(S.vPend=[])}
-function pendAbiertos(){return vPe().filter(x=>!x.hecho)}
+function pendAbiertos(){return vT().filter(t=>!t.hecha&&!t.fecha)}
+function porOrdenar(){return pendAbiertos().filter(t=>!t.proyecto&&!t.meta)}
 /* ---------- compras ---------- */
 function vCo(){return S.vCompras||(S.vCompras=[])}
 function porComprar(){return vCo().filter(x=>!x.comprado)}
@@ -4073,7 +4077,7 @@ function normTx(s){return String(s||"").toLowerCase().normalize("NFD").replace(/
 /* ---------- captura rápida en español ---------- */
 const MES_N={ene:0,enero:0,feb:1,febrero:1,mar:2,marzo:2,abr:3,abril:3,may:4,mayo:4,jun:5,junio:5,jul:6,julio:6,ago:7,agosto:7,sep:8,sept:8,septiembre:8,oct:9,octubre:9,nov:10,noviembre:10,dic:11,diciembre:11};
 function parsearRapido(txt){
-  let s=" "+String(txt||"")+" ";const r={fecha:"",hora:"",prio:4,etiquetas:[],proyecto:"",repetir:"",aviso:null};const h=hoy();const quitar=m=>{s=s.replace(m," ")};
+  let s=" "+String(txt||"")+" ";const r={fecha:"",hora:"",prio:4,etiquetas:[],proyecto:"",repetir:"",diasRep:null,aviso:null};const h=hoy();const quitar=m=>{s=s.replace(m," ")};
   let m;
   // prioridad
   if(m=s.match(/\s(?:!|p)([1-4])(?=\s)/i)){r.prio=+m[1];quitar(m[0])}
@@ -4084,7 +4088,9 @@ function parsearRapido(txt){
   // repetir
   const REP=[[/\s(todos los d[ií]as|cada d[ií]a|diariamente|diario)(?=\s)/i,"diario"],[/\s(entre semana|d[ií]as h[aá]biles|laborables|de lunes a viernes)(?=\s)/i,"laborables"],[/\s(cada semana|semanalmente|semanal)(?=\s)/i,"semanal"],[/\s(cada mes|mensualmente|mensual)(?=\s)/i,"mensual"]];
   for(const [re,k] of REP)if(m=s.match(re)){r.repetir=k;quitar(m[0]);break}
-  if(m=s.match(/\scada (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?=\s)/i)){r.repetir="semanal";const w=DIAS_L.findIndex(d=>normTx(d)===normTx(m[1]));const d=parseD(h);let k=(w-d.getDay()+7)%7;r.fecha=sumarDias(h,k);quitar(m[0])}
+  const DRE="(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)";
+  if(!r.repetir&&(m=s.match(new RegExp("\\s(?:cada|los|todos los) ("+DRE+"(?:\\s*(?:,|y|e)\\s*"+DRE+")+)(?=\\s)","i")))){const D=[...m[1].matchAll(new RegExp(DRE,"gi"))].map(z=>DIAS_L.findIndex(d=>normTx(d)===normTx(z[0]).replace(/(sabado|domingo)s$/,"$1")));if(D.length>1&&!D.includes(-1)){r.repetir="dias";r.diasRep=[...new Set(D)];r.fecha=primerDiaRep(r.diasRep,h);quitar(m[0])}}
+  if(!r.repetir&&(m=s.match(/\scada (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?=\s)/i))){r.repetir="semanal";const w=DIAS_L.findIndex(d=>normTx(d)===normTx(m[1]));const d=parseD(h);let k=(w-d.getDay()+7)%7;r.fecha=sumarDias(h,k);quitar(m[0])}
   // fechas
   if(!r.fecha){
     if(m=s.match(/\spasado ma[nñ]ana(?=\s)/i)){r.fecha=sumarDias(h,2);quitar(m[0])}
@@ -4107,14 +4113,17 @@ function parsearRapido(txt){
   if(r.hora)r.aviso=0;
   r.t=s.replace(/\s+/g," ").trim().replace(/^./,x=>x.toUpperCase());
   return r}
-function chipsParse(r){const o=[];if(r.fecha)o.push("📅 "+nombreDia(r.fecha));if(r.hora)o.push("⏰ "+horaBonita(r.hora));if(r.repetir)o.push("🔁 "+({diario:"cada día",laborables:"entre semana",semanal:"cada semana",mensual:"cada mes"})[r.repetir]);
+function chipsParse(r){const o=[];if(r.fecha)o.push("📅 "+nombreDia(r.fecha));if(r.hora)o.push("⏰ "+horaBonita(r.hora));if(r.repetir)o.push("🔁 "+txtRepetir(r));
   if(r.prio<4)o.push("🚩 Prioridad "+r.prio);for(const t of r.etiquetas)o.push("#"+t);if(r.proyecto){const p=vP().find(x=>x.id===r.proyecto);if(p)o.push((p.emoji||"📁")+" "+p.n)}return o}
 /* ---------- tareas ---------- */
-function nuevaTarea(txt,extra){const r=parsearRapido(txt);if(!r.t)return null;const t=Object.assign({id:uid(),ts:Date.now(),t:r.t,notas:"",fecha:r.fecha,hora:r.hora,aviso:r.aviso,prio:r.prio,etiquetas:r.etiquetas,proyecto:r.proyecto,repetir:r.repetir,estado:"pendiente",hecha:false,subtareas:[],meta:""},extra||{});
+function nuevaTarea(txt,extra){const r=parsearRapido(txt);if(!r.t)return null;const t=Object.assign({id:uid(),ts:Date.now(),t:r.t,notas:"",fecha:r.fecha,hora:r.hora,aviso:r.aviso,prio:r.prio,etiquetas:r.etiquetas,proyecto:r.proyecto,repetir:r.repetir,diasRep:r.diasRep||null,estado:"pendiente",hecha:false,subtareas:[],meta:""},extra||{});
   vT().push(t);return t}
-function proximaFecha(t){const f=t.fecha||hoy();if(t.repetir==="diario")return sumarDias(f,1);if(t.repetir==="semanal")return sumarDias(f,7);
+function diasRepOk(t){return (t.diasRep||[]).filter(d=>d>=0&&d<=6)}
+function proximaFecha(t){const f=t.fecha||hoy();if(t.repetir==="dias"){const D=diasRepOk(t);if(!D.length)return sumarDias(f,7);let n=sumarDias(f,1);for(let i=0;i<7&&!D.includes(parseD(n).getDay());i++)n=sumarDias(n,1);return n}if(t.repetir==="diario")return sumarDias(f,1);if(t.repetir==="semanal")return sumarDias(f,7);
   if(t.repetir==="laborables"){let n=sumarDias(f,1);while([0,6].includes(parseD(n).getDay()))n=sumarDias(n,1);return n}
   if(t.repetir==="mensual"){const d=parseD(f);const dia=d.getDate();const n=new Date(d.getFullYear(),d.getMonth()+1,1);const ult=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();n.setDate(Math.min(dia,ult));return hoy(n)}return f}
+function primerDiaRep(D,desde){let n=desde||hoy();for(let i=0;i<7&&!D.includes(parseD(n).getDay());i++)n=sumarDias(n,1);return n}
+function txtRepetir(t){if(t.repetir==="dias"){const D=diasRepOk(t);const o=[1,2,3,4,5,6,0].filter(d=>D.includes(d));return o.length===7?"cada día":"los "+o.map(d=>DIAS_C[d]).join(", ")}return ({diario:"cada día",laborables:"entre semana",semanal:"cada semana",mensual:"cada mes"})[t.repetir]||""}
 function completarTarea(id){const t=vT().find(x=>x.id===id);if(!t)return;
   if(!t.hecha&&t.repetir){t.veces=(t.veces||0)+1;t.ultimaVez=hoy();let n=proximaFecha(t);while(n<hoy()&&t.repetir!=="mensual")n=proximaFecha(Object.assign({},t,{fecha:n}));t.fecha=n;guardar();sonUI("check");toast(`Hecho ✓ · vuelve ${nombreDia(n).toLowerCase()}`);return}
   t.hecha=!t.hecha;t.hechaEn=t.hecha?Date.now():null;t.estado=t.hecha?"hecho":(t.estado==="hecho"?"pendiente":t.estado);guardar();
@@ -4123,7 +4132,7 @@ function tareaAtrasada(t){return !t.hecha&&t.fecha&&(t.fecha<hoy()||(t.fecha===h
 function ordenTareas(a,b){return (a.fecha||"9999").localeCompare(b.fecha||"9999")||(a.hora||"99").localeCompare(b.hora||"99")||(a.prio||4)-(b.prio||4)||(a.ts||0)-(b.ts||0)}
 function htmlTarea(t,op={}){const p=vP().find(x=>x.id===t.proyecto);const at=tareaAtrasada(t);const subs=(t.subtareas||[]);const sh=subs.filter(x=>x.h).length;
   const meta=[];if(t.fecha&&!op.sinFecha)meta.push(`<span class="${at?"tarde":""}">📅 ${nombreDia(t.fecha)}${t.hora?" · "+horaBonita(t.hora):""}</span>`);else if(t.hora)meta.push(`<span class="${at?"tarde":""}">⏰ ${horaBonita(t.hora)}</span>`);
-  if(t.repetir)meta.push(`<span>🔁</span>`);if(t.hora&&t.aviso!=null)meta.push(`<span title="Recordatorio">🔔</span>`);
+  if(t.repetir)meta.push(`<span>🔁 ${esc(txtRepetir(t))}</span>`);if(t.hora&&t.aviso!=null)meta.push(`<span title="Recordatorio">🔔</span>`);
   if(p&&!op.sinProy)meta.push(`<span>${esc(p.emoji||"📁")} ${esc(p.n)}</span>`);for(const e of t.etiquetas||[])meta.push(`<span class="tag">#${esc(e)}</span>`);
   if(subs.length)meta.push(`<span>☑ ${sh}/${subs.length}</span>`);if(t.estado==="haciendo"&&!t.hecha)meta.push(`<span>▶ En curso</span>`);
   return `<div class="vd-tarea ${t.hecha?"hecha":""} vd-prio${t.prio||4}"><button class="vd-check ${t.hecha?"ok":""}" data-vact="tarea-ok" data-id="${t.id}" aria-label="Marcar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></button>
@@ -4205,28 +4214,28 @@ function entrarArea(a,btn){const el=document.getElementById("hub");sonUI("entrar
 let vtab="hoy",vLista="pend",vFiltro="hoy",vProy=null,vProyModo="lista",vMeta=null,vCal=null,vDia=null;
 const VIDA_TABS=[
   {id:"hoy",t:"Hoy",i:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'},
-  {id:"pendientes",t:"Listas",i:'<path d="M3 13l3-8h12l3 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1 2h6l1-2h5"/>'},
   {id:"tareas",t:"Tareas",i:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'},
+  {id:"compras",t:"Compras",i:'<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h8.6a1.5 1.5 0 0 0 1.5-1.2L21 7H6"/>'},
   {id:"proyectos",t:"Proyectos",i:'<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="10" rx="1.5"/>'},
   {id:"metas",t:"Metas",i:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'},
   {id:"habitos",t:"Hábitos",i:'<path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-7.5z"/>'}
 ];
 function navVida(){document.getElementById("nav").innerHTML=VIDA_TABS.map(t=>`<button data-vtab="${t.id}" class="${t.id===vtab?"on":""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${t.i}</svg>${t.t}</button>`).join("");
   const bA=document.getElementById("btn-ajustes");if(bA)bA.classList.toggle("on",vtab==="ajustes")}
-function vistaVida(){return ({hoy:vHoy,pendientes:vListas,tareas:vTareas,proyectos:vProyectos,metas:vMetas,habitos:vHabitos,ajustes:vAjustesVida})[vtab]||vHoy}
+function vistaVida(){if(vtab==="pendientes"){vtab="tareas";vFiltro="pendientes"}return ({hoy:vHoy,compras:vCompras,tareas:vTareas,proyectos:vProyectos,metas:vMetas,habitos:vHabitos,ajustes:vAjustesVida})[vtab]||vHoy}
 function vHoy(){const h=hoy();const V=resumenVidaHoy();const d=new Date();
   const atr=vT().filter(t=>!t.hecha&&t.fecha&&t.fecha<h).sort(ordenTareas);const deHoy=vT().filter(t=>t.fecha===h&&(!t.hecha||(t.hechaEn&&hoy(new Date(t.hechaEn))===h))).sort((a,b)=>(a.hecha-b.hecha)||ordenTareas(a,b));
   const hechasHoy=vT().filter(t=>t.hecha&&t.hechaEn&&hoy(new Date(t.hechaEn))===h).length;
   const partes=[];if(V.pend)partes.push(`tienes <b>${V.pend}</b> ${V.pend===1?"tarea":"tareas"}${V.at?` (${V.at} ${V.at===1?"atrasada":"atrasadas"})`:""}`);else partes.push("no tienes tareas pendientes");
-  if(pendAbiertos().length&&tocaOrdenar())partes.push(`<b>${pendAbiertos().length}</b> pendientes por ordenar`);
+  if(tocaOrdenar())partes.push(`<b>${porOrdenar().length}</b> pendientes por ordenar`);
   if(V.hab)partes.push(`${V.hab-V.habOk?`<b>${V.hab-V.habOk}</b> ${V.hab-V.habOk===1?"hábito":"hábitos"} por marcar`:"todos tus hábitos listos"}`);
   let fin="";try{const W=semanaInfo(0);if(W&&W.queda!=null&&W.diasRest)fin=` En plata, hoy puedes gastar unos <button class="lk" data-vact="ir-area" data-a="fin">${$$(Math.max(0,W.queda/W.diasRest))}</button>.`}catch(e){}
   let hh=`<div class="vd-hero"><div class="vd-dia">${(DIAS_L[d.getDay()]+" "+d.getDate()+" de "+MESES_L[d.getMonth()]).replace(/^./,x=>x.toUpperCase())}</div><h2>${hechasHoy&&!V.pend?"¡Día completo!":"Tu día"}</h2>
     <p>Hoy ${partes.join(" y ")}.${V.prox?` Lo próximo: <b>${esc(V.prox.t)}</b> a las ${horaBonita(V.prox.hora)}.`:""}${fin}</p>
     <div class="vd-semana">${[...Array(7)].map((_,i)=>{const f=sumarDias(h,i);const dd=parseD(f);const con=vT().some(t=>!t.hecha&&t.fecha===f);return `<button class="${i===0?"on":""} ${con?"con":""}" data-vact="ver-dia" data-f="${f}"><span>${DIAS_C[dd.getDay()]}</span><b>${dd.getDate()}</b><i></i></button>`}).join("")}</div></div>`;
-  if(tocaOrdenar())hh+=`<div class="card" style="box-shadow:inset 0 0 0 2px #7c5cff"><div class="row"><div><b>🗂️ Hoy toca ordenar tus pendientes</b><div class="small muted">${pendAbiertos().length} por ordenar · 5 minutos y te quitas eso de la cabeza</div></div></div><button class="btn" data-vact="ordenar" style="margin-top:10px">Ordenar ahora</button></div>`;
+  if(tocaOrdenar())hh+=`<div class="card" style="box-shadow:inset 0 0 0 2px #7c5cff"><div class="row"><div><b>🗂️ Hoy toca ordenar tus pendientes</b><div class="small muted">${porOrdenar().length} por ordenar · 5 minutos y te quitas eso de la cabeza</div></div></div><button class="btn" data-vact="ordenar" style="margin-top:10px">Ordenar ahora</button></div>`;
   {const C=porComprar();if(C.length)hh+=`<div class="card"><div class="row"><div><b>🛒 Por comprar · ${C.length}</b><div class="small muted" style="margin-top:2px">${C.slice(0,4).map(x=>esc(x.t)).join(" · ")}${C.length>4?` y ${C.length-4} más`:""}</div></div><button class="mini" data-vact="ir-comp">Ver lista</button></div></div>`}
-  hh+=`<div class="card">${htmlRapido("Ej: Gimnasio hoy 6pm")}<div class="small muted" style="margin-top:8px">¿Algo sin fecha? <button class="lk" style="background:none;border:0;color:var(--brand2);padding:0;font:inherit" data-vact="ir-comp">¿Algo por comprar?</button> · <button class="lk" style="background:none;border:0;color:var(--brand2);padding:0;font:inherit" data-vact="ir-pend">Anótalo en Pendientes</button>${pendAbiertos().length?` · tienes ${pendAbiertos().length}`:""}</div></div>`;
+  hh+=`<div class="card">${htmlRapido("Ej: Gimnasio hoy 6pm")}<div class="small muted" style="margin-top:8px">Sin fecha queda en <button class="lk" style="background:none;border:0;color:var(--brand2);padding:0;font:inherit" data-vact="ir-pend">Pendientes</button>${pendAbiertos().length?` (${pendAbiertos().length})`:""} · <button class="lk" style="background:none;border:0;color:var(--brand2);padding:0;font:inherit" data-vact="ir-comp">¿Algo por comprar?</button></div></div>`;
   if(atr.length)hh+=`<div class="card"><h2 style="color:var(--bad)">Atrasadas · ${atr.length}</h2>${atr.slice(0,8).map(t=>htmlTarea(t)).join("")}${atr.length>1?`<button class="btn sec" data-vact="atrasadas-hoy" style="margin-top:8px">Pasar todas a hoy</button>`:""}</div>`;
   hh+=`<div class="card"><h2>Hoy</h2>${deHoy.length?deHoy.map(t=>htmlTarea(t,{sinFecha:true})).join(""):`<div class="vd-vacio"><span class="e">🌤️</span>Nada para hoy. Agrega algo arriba o revisa tu bandeja.</div>`}</div>`;
   const habs=vH().filter(x=>habHoy(x,h));if(habs.length)hh+=`<div class="card"><h2>Hábitos de hoy</h2><div class="vd-habitos">${habs.map(htmlHabito).join("")}</div></div>`;
@@ -4239,15 +4248,15 @@ function htmlCalendario(){const base=vCal||hoy().slice(0,7);const [y,mo]=base.sp
   for(let i=0;i<42;i++){const d=new Date(ini);d.setDate(ini.getDate()+i);const f=hoy(d);const con=vT().some(t=>t.fecha===f&&!t.hecha);g+=`<button class="${d.getMonth()!==mo-1?"fuera":""} ${f===hoy()?"hoy":""} ${f===vDia?"sel":""} ${con?"con":""}" data-vact="ver-dia" data-f="${f}">${d.getDate()}<i></i></button>`;if(i>=34&&d.getMonth()!==mo-1&&i%7===6)break}
   g+=`</div>`;if(vDia){const ts=vT().filter(t=>t.fecha===vDia).sort(ordenTareas);g+=`<h3 style="margin:14px 0 4px">${nombreDia(vDia)}</h3>${ts.length?ts.map(t=>htmlTarea(t,{sinFecha:true})).join(""):`<p class="small muted">Nada ese día.</p>`}<button class="btn sec" data-vact="nueva-en-dia" data-f="${vDia}" style="margin-top:8px">+ Tarea para ${nombreDia(vDia).toLowerCase()}</button>`}
   return g+`</div>`}
-function vTareas(){const h=hoy();const F=[["hoy","Hoy"],["bandeja","Bandeja"],["proximos","Próximos 7 días"],["todas","Todas"],["hechas","Hechas"]];
-  let ts=vT();if(vFiltro==="hoy")ts=ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=h);else if(vFiltro==="bandeja")ts=ts.filter(t=>!t.hecha&&!t.fecha&&!t.proyecto);else if(vFiltro==="proximos")ts=ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=sumarDias(h,7));else if(vFiltro==="todas")ts=ts.filter(t=>!t.hecha);else ts=ts.filter(t=>t.hecha).sort((a,b)=>(b.hechaEn||0)-(a.hechaEn||0)).slice(0,60);
+function vTareas(){const h=hoy();if(vFiltro==="bandeja")vFiltro="pendientes";const F=[["hoy","Hoy"],["pendientes","Pendientes"],["proximos","Próximos 7 días"],["todas","Todas"],["hechas","Hechas"]];
+  let ts=vT();if(vFiltro==="hoy")ts=ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=h);else if(vFiltro==="pendientes")return vTareasPend(F);else if(vFiltro==="proximos")ts=ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=sumarDias(h,7));else if(vFiltro==="todas")ts=ts.filter(t=>!t.hecha);else ts=ts.filter(t=>t.hecha).sort((a,b)=>(b.hechaEn||0)-(a.hechaEn||0)).slice(0,60);
   if(vFiltro!=="hechas")ts=ts.sort(ordenTareas);
   let g=`<div class="card"><h2>Tareas</h2>${htmlRapido()}<p class="small muted" style="margin:8px 0 0">Escribe natural: <b>mañana</b>, <b>el viernes</b>, <b>15 dic</b>, <b>3pm</b>, <b>cada semana</b>, <b>#etiqueta</b>, <b>+proyecto</b>, <b>!1</b> (prioridad).</p></div>
     <div class="vd-seg">${F.map(([k,n])=>`<button class="${vFiltro===k?"on":""}" data-vact="filtro" data-k="${k}">${n}${k!=="hechas"?` · ${contarFiltro(k)}`:""}</button>`).join("")}</div><div class="card">`;
   if(!ts.length)g+=`<div class="vd-vacio"><span class="e">${vFiltro==="hechas"?"🏁":"✨"}</span>${vFiltro==="bandeja"?"Tu bandeja está vacía: lo que anotes sin fecha ni proyecto cae aquí.":vFiltro==="hechas"?"Aún no has terminado tareas.":"Nada pendiente aquí."}</div>`;
   else{let ult=null;for(const t of ts){const grupo=vFiltro==="hechas"?"":(t.fecha?(t.fecha<h?"Atrasadas":nombreDia(t.fecha)):"Sin fecha");if(grupo&&grupo!==ult){g+=`<h3 style="margin:${ult?"14px":"0"} 0 2px;font-size:13px;color:${grupo==="Atrasadas"?"var(--bad)":"var(--muted)"};text-transform:uppercase;letter-spacing:.05em">${grupo}</h3>`;ult=grupo}g+=htmlTarea(t,{sinFecha:vFiltro!=="todas"&&vFiltro!=="hechas"&&t.fecha>=h})}}
   return g+`</div>`}
-function contarFiltro(k){const h=hoy();const ts=vT();if(k==="hoy")return ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=h).length;if(k==="bandeja")return ts.filter(t=>!t.hecha&&!t.fecha&&!t.proyecto).length;if(k==="proximos")return ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=sumarDias(h,7)).length;return ts.filter(t=>!t.hecha).length}
+function contarFiltro(k){const h=hoy();const ts=vT();if(k==="hoy")return ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=h).length;if(k==="pendientes")return pendAbiertos().length;if(k==="proximos")return ts.filter(t=>!t.hecha&&t.fecha&&t.fecha<=sumarDias(h,7)).length;return ts.filter(t=>!t.hecha).length}
 function progProy(p){const ts=vT().filter(t=>t.proyecto===p.id);return {tot:ts.length,ok:ts.filter(t=>t.hecha).length}}
 function vProyectos(){if(vProy){const p=vP().find(x=>x.id===vProy);if(p)return vProyecto(p);vProy=null}
   const ps=vP().filter(p=>!p.archivado);let g=`<div class="card"><div class="row"><h2 style="margin:0">Proyectos</h2><button class="mini" data-vact="proy-nuevo">+ Nuevo</button></div>`;
@@ -4306,7 +4315,7 @@ function vAjustesVida(){const C=cel();const V=vcfg();return `<div class="card"><
 
 /* ===================== PENDIENTES (sin fecha) y el día de ordenarlos ===================== */
 function diasHastaOrden(){const d=parseD(hoy()).getDay();return (num(vcfg().diaOrden)-d+7)%7}
-function tocaOrdenar(){return diasHastaOrden()===0&&pendAbiertos().length>0&&vcfg().ultimoOrden!==hoy()}
+function tocaOrdenar(){return diasHastaOrden()===0&&porOrdenar().length>0&&vcfg().ultimoOrden!==hoy()}
 function haceTxt(ts){const d=diasEntre(hoy(new Date(ts||Date.now())),hoy());return d<=0?"hoy":d===1?"ayer":`hace ${d} días`}
 function vListas(){const nP=pendAbiertos().length,nC=porComprar().length;
   return `<div class="seg vd-listas" style="margin-bottom:12px"><button data-vact="lista" data-k="pend" class="${vLista==="pend"?"on":""}">📥 Pendientes${nP?` · ${nP}`:""}</button><button data-vact="lista" data-k="compras" class="${vLista==="compras"?"on":""}">🛒 Por comprar${nC?` · ${nC}`:""}</button></div>`+(vLista==="compras"?vCompras():vPendientes())}
@@ -4324,6 +4333,17 @@ function vCompras(){const P=porComprar();const H=vCo().filter(x=>x.comprado).sor
     g+=`<div class="card"><details><summary class="small muted">Comprado (${H.length}) · toca 🔁 para volverlo a la lista</summary>${H2.slice(0,25).map(x=>`<div class="vd-tarea hecha"><button class="vd-check ok" data-vact="comp-ok" data-id="${x.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></button><div class="vd-tx"><div class="vd-t">${esc(x.t)}</div><div class="vd-meta"><span>${haceTxt(x.compradoEn)}</span>${x.gasto?`<span>💸 anotado</span>`:""}</div></div><div class="vd-acc"><button data-vact="comp-otra" data-id="${x.id}" title="Otra vez a la lista">🔁</button>${x.gasto?"":`<button data-vact="comp-gasto" data-id="${x.id}" title="Anotar el gasto">💸</button>`}</div></div>`).join("")}
       <button class="btn sec" data-vact="comp-limpiar" style="margin-top:10px">Borrar el historial de comprados</button></details></div>`}
   return g}
+function vTareasPend(F){const P=pendAbiertos();const sin=P.filter(t=>!t.proyecto&&!t.meta).sort((a,b)=>(a.prio||4)-(b.prio||4)||(a.ts||0)-(b.ts||0));const dh=diasHastaOrden();const dn=DIAS_L[num(vcfg().diaOrden)];const nO=porOrdenar().length;
+  let g=`<div class="card"><h2>Tareas</h2>${htmlRapido("Ej: Renovar el pasaporte")}<p class="small muted" style="margin:8px 0 0">Lo que anotes <b>sin fecha</b> queda aquí como pendiente. Si escribes <b>mañana</b>, <b>el viernes</b> o <b>3pm</b>, va a tu agenda.</p></div>
+    <div class="vd-seg">${F.map(([k,n])=>`<button class="${vFiltro===k?"on":""}" data-vact="filtro" data-k="${k}">${n}${k!=="hechas"?` · ${contarFiltro(k)}`:""}</button>`).join("")}</div>
+    <div class="card"><div class="row"><div><b>🗂️ Día de ordenar: ${dn}</b><div class="small muted">${dh===0?"¡Es hoy!":dh===1?"Mañana":`En ${dh} días`}${vcfg().ultimoOrden?` · la última vez: ${nombreDia(vcfg().ultimoOrden).toLowerCase()}`:""}</div></div><button class="mini" data-vact="orden-dia">Cambiar</button></div>
+    ${nO?`<button class="btn" data-vact="ordenar" style="margin-top:12px">Ordenar ahora (${nO})</button>`:""}<p class="small muted" style="margin:8px 0 0">Ese día decides cuáles van a la semana, cuáles a un proyecto o meta, y cuáles sobran.</p></div>
+    <div class="card"><h2>Por ordenar · ${sin.length}</h2>`;
+  g+=sin.length?sin.map(t=>htmlTarea(t)).join(""):`<div class="vd-vacio"><span class="e">📥</span>Nada pendiente. Cuando algo te ronde la cabeza, toca <b>+</b> y anótalo sin fecha.</div>`;g+=`</div>`;
+  const grupos={};for(const t of P.filter(t=>t.proyecto||t.meta)){const k=t.proyecto?"p:"+t.proyecto:"m:"+t.meta;(grupos[k]=grupos[k]||[]).push(t)}
+  for(const k in grupos){const L=grupos[k].sort(ordenTareas);let tit="";if(k[0]==="p"){const p=vP().find(x=>x.id===k.slice(2));tit=p?(p.emoji||"📁")+" "+esc(p.n):"📁 Proyecto"}else{const m=vM().find(x=>x.id===k.slice(2));tit=m?(m.emoji||"🎯")+" "+esc(m.n):"🎯 Meta"}
+    g+=`<div class="card"><h2>${tit} · ${L.length}</h2>${L.map(t=>htmlTarea(t)).join("")}</div>`}
+  return g}
 function vPendientes(){const P=pendAbiertos().sort((a,b)=>(a.ts||0)-(b.ts||0));const H=vPe().filter(x=>x.hecho).sort((a,b)=>(b.hechoEn||0)-(a.hechoEn||0)).slice(0,15);const dh=diasHastaOrden();const dn=DIAS_L[num(vcfg().diaOrden)];
   let g=`<div class="card"><h2>Pendientes</h2><p class="small muted" style="margin:0 0 10px">Anota aquí lo que tengas pendiente, sin fecha ni detalles. El <b>${dn}</b> los ordenas: decides cuáles van a la semana, cuáles a un proyecto y cuáles sobran.</p>
     <div class="vd-rapido"><input id="vd-pend" placeholder="Ej: Renovar el pasaporte" autocomplete="off"><button class="btn" data-vact="pend-add">Anotar</button></div></div>
@@ -4335,10 +4355,10 @@ function vPendientes(){const P=pendAbiertos().sort((a,b)=>(a.ts||0)-(b.ts||0));c
   g+=`</div>`;if(H.length)g+=`<div class="card"><details><summary class="small muted">Hechos recientes (${H.length})</summary>${H.map(x=>`<div class="vd-tarea hecha"><button class="vd-check ok" data-vact="pend-ok" data-id="${x.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></button><div class="vd-tx"><div class="vd-t">${esc(x.t)}</div></div></div>`).join("")}</details></div>`;
   return g}
 let _ord=null;
-function abrirOrdenar(){const P=pendAbiertos().sort((a,b)=>(a.ts||0)-(b.ts||0));if(!P.length)return toast("No hay pendientes por ordenar");_ord={ids:P.map(x=>x.id),i:0,r:{tarea:0,hecho:0,fuera:0,deja:0},modo:""};sonUI("entrar");pintarOrdenar()}
-function pintarOrdenar(){if(!_ord)return;while(_ord.i<_ord.ids.length&&!vPe().some(x=>x.id===_ord.ids[_ord.i]&&!x.hecho))_ord.i++;
+function abrirOrdenar(){const P=porOrdenar().sort((a,b)=>(a.ts||0)-(b.ts||0));if(!P.length)return toast("No hay pendientes por ordenar");_ord={ids:P.map(x=>x.id),i:0,r:{tarea:0,hecho:0,fuera:0,deja:0},modo:""};sonUI("entrar");pintarOrdenar()}
+function pintarOrdenar(){if(!_ord)return;while(_ord.i<_ord.ids.length&&!vT().some(x=>x.id===_ord.ids[_ord.i]&&!x.hecha&&!x.fecha))_ord.i++;
   if(_ord.i>=_ord.ids.length){const r=_ord.r;vcfg().ultimoOrden=hoy();_ord=null;cerrarModal();guardar();celebrar("normal","¡Pendientes ordenados!",`${r.tarea} a tu agenda · ${r.hecho} ya hechos · ${r.fuera} descartados${r.deja?` · ${r.deja} para después`:""}`);return}
-  const x=vPe().find(z=>z.id===_ord.ids[_ord.i]);const n=_ord.ids.length,k=_ord.i+1;const h=hoy();
+  const x=vT().find(z=>z.id===_ord.ids[_ord.i]);const n=_ord.ids.length,k=_ord.i+1;const h=hoy();
   let extra="";if(_ord.modo==="semana")extra=`<label>¿Qué día?</label><div class="chips">${[...Array(7)].map((_,i)=>{const f=sumarDias(h,i);return `<button data-vact="ord-dia" data-f="${f}">${nombreDia(f)}</button>`}).join("")}</div>`;
   else if(_ord.modo==="fecha")extra=`<label>Fecha</label><div class="vd-rapido"><input id="ord-f" type="date" value="${sumarDias(h,7)}"><button class="btn" data-vact="ord-fecha-ok">Listo</button></div>`;
   else if(_ord.modo==="proy")extra=`<label>¿A qué proyecto?</label><div class="chips">${vP().filter(p=>!p.archivado).map(p=>`<button data-vact="ord-proy" data-id="${p.id}">${esc((p.emoji||"📁")+" "+p.n)}</button>`).join("")||`<span class="small muted">Aún no tienes proyectos. Créalos en Proyectos.</span>`}</div>`;
@@ -4354,8 +4374,8 @@ function pintarOrdenar(){if(!_ord)return;while(_ord.i<_ord.ids.length&&!vPe().so
       <button class="btn sec" style="margin:0" data-vact="ord-fuera">🗑️ Ya no va</button></div>
     ${extra}
     <div class="grid2" style="margin-top:12px"><button class="btn sec" style="margin:0" data-vact="ord-deja">⏭️ Dejar para después</button><button class="btn sec" style="margin:0" data-vact="ord-salir">Terminar luego</button></div>`)}
-function ordConvertir(extra){const x=vPe().find(z=>z.id===_ord.ids[_ord.i]);if(!x)return;vT().push(Object.assign({id:uid(),ts:Date.now(),t:x.t,notas:x.nota||"",fecha:"",hora:"",aviso:null,prio:4,etiquetas:[],proyecto:"",repetir:"",estado:"pendiente",hecha:false,subtareas:[],meta:""},extra));
-  marcarBorrado(x.id);S.vPend=vPe().filter(z=>z.id!==x.id);_ord.r.tarea++;_ord.modo="";_ord.i++;sonUI("ok");pintarOrdenar()}
+function ordConvertir(extra){const x=vT().find(z=>z.id===_ord.ids[_ord.i]);if(!x)return;Object.assign(x,extra);
+  _ord.r.tarea++;_ord.modo="";_ord.i++;sonUI("ok");pintarOrdenar()}
 /* ===================== HÁBITOS SUGERIDOS ===================== */
 const IDEAS_HAB={"Salud":[["🏃","Hacer ejercicio",[0,1,2,3,4,5,6],4],["🏊","Nadar",[0,1,2,3,4,5,6],2],["🚶","Caminar 30 minutos",[0,1,2,3,4,5,6]],["💧","Tomar 2 L de agua",[0,1,2,3,4,5,6]],["😴","Dormir antes de las 11",[0,1,2,3,4,5,6]],["🧘","Estirar 10 minutos",[1,3,5]]],
   "Mente":[["📖","Leer 20 minutos",[0,1,2,3,4,5,6]],["🧠","Meditar 10 minutos",[0,1,2,3,4,5,6]],["✍️","Escribir 3 cosas buenas del día",[0,1,2,3,4,5,6]],["📵","Sin celular la primera hora",[1,2,3,4,5]]],
@@ -4371,7 +4391,7 @@ function sugerenciasHabitos(){const o=[];const lim=sumarDias(hoy(),-30);const gs
   const gym=S.config.fijos.find(x=>/smart|gym|gimnas/i.test(x.n));if(gym)o.push(["🏋️","Ir al gimnasio",[0,1,2,3,4,5,6],`Pagas ${$$(num(gym.v))} al mes en ${gym.n}: que cada peso cuente. El día que puedas.`,"",3]);
   if(S.config.semanales.some(x=>/andrea/i.test(x.n))||S.gastos.some(g=>/andrea/i.test(g.sub||"")))o.push(["❤️","Plan con Andrea que no cueste mucho",[6],"Caminar, cocinar juntos o cine en casa: el tiempo juntos cuenta más que lo que se gasta."]);
   try{const R=datosInforme(sumarDias(hoy(),-30),hoy());const I=indicadores(R);if(I&&I.diaMax&&/vier|s[aá]b|dom/i.test(I.diaMax))o.push(["📋","Planear el fin de semana",[4],`Los ${I.diaMax} son tus días más caros. Decidir el plan el jueves ayuda a que la semana cierre bien.`])}catch(e){}
-  if(pendAbiertos().length>=5)o.push(["🗂️","Ordenar mis pendientes",[num(vcfg().diaOrden)],`Tienes ${pendAbiertos().length} pendientes sin ordenar.`]);
+  if(porOrdenar().length>=5)o.push(["🗂️","Ordenar mis pendientes",[num(vcfg().diaOrden)],`Tienes ${porOrdenar().length} pendientes sin ordenar.`]);
   try{if(fondoSaldo()<metaFondo()/3)o.push(["🐷","Revisar mi ahorro",[0],"Tu fondo de emergencia todavía es pequeño: mirarlo cada domingo ayuda a no olvidarlo."])}catch(e){}
   const ya=new Set(vH().map(h=>normTx(h.n)));return o.filter(x=>!ya.has(normTx(x[1])))}
 function htmlSugHabitos(){const sg=sugerenciasHabitos();const ya=new Set(vH().map(h=>normTx(h.n)));let g="";
@@ -4380,15 +4400,29 @@ function htmlSugHabitos(){const sg=sugerenciasHabitos();const ya=new Set(vH().ma
   return g}
 /* ---------- formularios (modales) ---------- */
 let vEdit=null;
+function segNuevo(k){return `<div class="chips vd-nuevo" style="margin:0 0 12px">${[["tarea","✅ Tarea"],["proyecto","📁 Proyecto"],["meta","🎯 Meta"],["habito","🔥 Hábito"],["compra","🛒 Compra"]].map(([v,n])=>`<button data-vact="nuevo-tipo" data-k="${v}" class="${k===v?"on":""}" style="white-space:nowrap">${n}</button>`).join("")}</div>`}
+function vEnfoqueAbierto(){return false}
+function abrirNuevo(k,pre){pre=pre||{};if(k==="proyecto")return abrirProyecto(null);if(k==="meta")return abrirMeta(null);if(k==="habito")return abrirHabito(null);if(k==="compra")return abrirCompraNueva();return abrirTarea(null,pre)}
+function vtSyncFecha(){const f=(document.getElementById("vt-f")||{}).value||"";document.querySelectorAll("#vt-cuando button").forEach(b=>b.classList.toggle("on",b.dataset.f===f));const h=document.getElementById("vt-sinf");if(h)h.style.display=f?"none":""}
+document.addEventListener("change",e=>{const el=e.target;if(!el||!el.id)return;
+  if(el.id==="vt-f")vtSyncFecha();
+  else if(el.id==="vt-r"){const b=document.getElementById("vt-diasbox");if(b)b.style.display=el.value==="dias"?"":"none";if(el.value==="dias"&&!(abrirTarea._dias||[]).length){const f=(document.getElementById("vt-f")||{}).value;if(f){abrirTarea._dias=[parseD(f).getDay()];document.querySelectorAll("#vt-dias button").forEach(x=>x.classList.toggle("on",+x.dataset.d===parseD(f).getDay()))}}}
+  else if(el.id==="vt-pr"||el.id==="vt-m"){const n=document.getElementById(el.id==="vt-pr"?"vt-npr":"vt-nm");if(n){n.style.display=el.value==="__nuevo"?"":"none";if(el.value==="__nuevo")n.focus()}}});
+function abrirCompraNueva(){abrirModal(`${segNuevo("compra")}<h2 style="margin:0 0 10px">Por comprar</h2><input id="vd-comp" placeholder="Ej: Pilas AA x4 $15000" autocomplete="off"><p class="small muted" style="margin:6px 0 0"><b>x2</b> para la cantidad y <b>$</b> para el precio aproximado.</p>
+  <button class="btn" data-vact="comp-add-modal" style="margin-top:14px">Anotar</button><button class="btn sec" data-act="cerrar">Cerrar</button>`);setTimeout(()=>document.getElementById("vd-comp")?.focus(),80)}
 function abrirTarea(id,nueva){const t=id?vT().find(x=>x.id===id):null;vEdit=t?t.id:null;const x=t||{t:"",fecha:nueva&&nueva.fecha||"",hora:"",aviso:null,prio:4,etiquetas:[],proyecto:nueva&&nueva.proyecto||"",repetir:"",notas:"",subtareas:[],meta:nueva&&nueva.meta||""};
-  abrirModal(`<h2 style="margin:0 0 10px">${t?"Tarea":"Nueva tarea"}</h2>
+  const h0=hoy();abrirTarea._dias=(x.diasRep||[]).slice();
+  abrirModal(`${t?"":segNuevo("tarea")}<h2 style="margin:0 0 10px">${t?"Tarea":"Nueva tarea"}</h2>
     <label>Qué hay que hacer</label><input id="vt-t" value="${esc(x.t)}" placeholder="Ej: Pagar el SOAT">
+    <label>Cuándo</label><div class="chips" id="vt-cuando">${[["","📥 Sin fecha"],[h0,"Hoy"],[sumarDias(h0,1),"Mañana"],[sumarDias(h0,(8-parseD(h0).getDay())%7||7),"El lunes"]].map(([f,n])=>`<button data-vact="vt-cuando" data-f="${f}" class="${(x.fecha||"")===f?"on":""}">${n}</button>`).join("")}</div>
     <div class="grid2"><div><label>Día</label><input id="vt-f" type="date" value="${x.fecha||""}"></div><div><label>Hora</label><input id="vt-h" type="time" value="${x.hora||""}"></div></div>
+    <div class="small muted" id="vt-sinf" style="margin-top:4px;${x.fecha?"display:none":""}">Sin fecha queda en tus <b>Pendientes</b> para ordenarlo el día que elegiste.</div>
     <label>Recordarme</label><select id="vt-av">${[["","No"],["0","A la hora"],["10","10 min antes"],["30","30 min antes"],["60","1 hora antes"],["1440","1 día antes"]].map(([v,n])=>`<option value="${v}" ${String(x.aviso??"")===v?"selected":""}>${n}</option>`).join("")}</select>
-    <div class="grid2"><div><label>Repetir</label><select id="vt-r">${[["","No se repite"],["diario","Cada día"],["laborables","Entre semana"],["semanal","Cada semana"],["mensual","Cada mes"]].map(([v,n])=>`<option value="${v}" ${x.repetir===v?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div class="grid2"><div><label>Repetir</label><select id="vt-r" data-vchange="vt-r">${[["","No se repite"],["diario","Cada día"],["laborables","Entre semana"],["dias","Días específicos…"],["semanal","Cada semana"],["mensual","Cada mes"]].map(([v,n])=>`<option value="${v}" ${x.repetir===v?"selected":""}>${n}</option>`).join("")}</select></div>
       <div><label>Prioridad</label><select id="vt-p">${[[1,"🔴 Alta"],[2,"🟠 Media"],[3,"🔵 Baja"],[4,"Ninguna"]].map(([v,n])=>`<option value="${v}" ${(x.prio||4)==v?"selected":""}>${n}</option>`).join("")}</select></div></div>
-    <div class="grid2"><div><label>Proyecto</label><select id="vt-pr"><option value="">—</option>${vP().filter(p=>!p.archivado||p.id===x.proyecto).map(p=>`<option value="${p.id}" ${x.proyecto===p.id?"selected":""}>${esc((p.emoji||"📁")+" "+p.n)}</option>`).join("")}</select></div>
-      <div><label>Meta</label><select id="vt-m"><option value="">—</option>${vM().filter(m=>!m.hecha||m.id===x.meta).map(m=>`<option value="${m.id}" ${x.meta===m.id?"selected":""}>${esc((m.emoji||"🎯")+" "+m.n)}</option>`).join("")}</select></div></div>
+    <div id="vt-diasbox" style="${x.repetir==="dias"?"":"display:none"}"><label>¿Qué días de la semana?</label><div class="chips" id="vt-dias">${[1,2,3,4,5,6,0].map(d=>`<button data-vact="vt-dia" data-d="${d}" class="${(x.diasRep||[]).includes(d)?"on":""}">${DIAS_C[d]}</button>`).join("")}</div><div class="small muted">Se repite esos días, todas las semanas.</div></div>
+    <div class="grid2"><div><label>Proyecto</label><select id="vt-pr" data-vchange="vt-pr"><option value="">—</option>${vP().filter(p=>!p.archivado||p.id===x.proyecto).map(p=>`<option value="${p.id}" ${x.proyecto===p.id?"selected":""}>${esc((p.emoji||"📁")+" "+p.n)}</option>`).join("")}<option value="__nuevo">➕ Nuevo proyecto…</option></select><input id="vt-npr" placeholder="Nombre del proyecto" style="display:none;margin-top:6px"></div>
+      <div><label>Meta</label><select id="vt-m" data-vchange="vt-m"><option value="">—</option>${vM().filter(m=>!m.hecha||m.id===x.meta).map(m=>`<option value="${m.id}" ${x.meta===m.id?"selected":""}>${esc((m.emoji||"🎯")+" "+m.n)}</option>`).join("")}<option value="__nuevo">➕ Nueva meta…</option></select><input id="vt-nm" placeholder="Nombre de la meta" style="display:none;margin-top:6px"></div></div>
     <label>Etiquetas</label><input id="vt-e" value="${esc((x.etiquetas||[]).join(" "))}" placeholder="casa trámites">
     <label>Notas</label><textarea id="vt-n" rows="2">${esc(x.notas||"")}</textarea>
     <label>Subtareas</label><div id="vt-subs">${(x.subtareas||[]).map((s,i)=>`<div class="row" style="margin:4px 0"><label style="margin:0;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-sub="${i}" ${s.h?"checked":""}> <span>${esc(s.t)}</span></label></div>`).join("")}</div>
@@ -4398,24 +4432,28 @@ function abrirTarea(id,nueva){const t=id?vT().find(x=>x.id===id):null;vEdit=t?t.
   abrirTarea._subs=JSON.parse(JSON.stringify(x.subtareas||[]))}
 function guardarTareaForm(){const v=id=>(document.getElementById(id)||{}).value||"";const txt=v("vt-t").trim();if(!txt){sonUI("error");return toast("Escribe qué hay que hacer")}
   document.querySelectorAll("#vt-subs [data-sub]").forEach(c=>{const s=abrirTarea._subs[+c.dataset.sub];if(s)s.h=c.checked});
+  const rep=v("vt-r");const dias=(abrirTarea._dias||[]).slice();if(rep==="dias"&&!dias.length){sonUI("error");return toast("Elige los días en que se repite")}
+  let pr=v("vt-pr"),mt=v("vt-m");if(pr==="__nuevo"){const n=v("vt-npr").trim();if(!n){sonUI("error");return toast("Ponle nombre al proyecto nuevo")}const np={id:uid(),ts:Date.now(),n,emoji:"📁",color:COLORES_P[vP().length%COLORES_P.length],desc:"",fechaLimite:""};vP().push(np);pr=np.id}
+  if(mt==="__nuevo"){const n=v("vt-nm").trim();if(!n){sonUI("error");return toast("Ponle nombre a la meta nueva")}const nm={id:uid(),ts:Date.now(),n,emoji:"🎯",area:"personal",fecha:"",porque:"",ahorroMeta:"",hitos:[],hecha:false};vM().push(nm);mt=nm.id}
   let t=vEdit?vT().find(x=>x.id===vEdit):null;if(!t){t={id:uid(),ts:Date.now(),estado:"pendiente",hecha:false};vT().push(t)}
-  Object.assign(t,{t:txt,fecha:v("vt-f"),hora:v("vt-h"),aviso:v("vt-av")===""?null:+v("vt-av"),repetir:v("vt-r"),prio:+v("vt-p")||4,proyecto:v("vt-pr"),meta:v("vt-m"),etiquetas:v("vt-e").split(/[\s,#]+/).filter(Boolean),notas:v("vt-n"),subtareas:abrirTarea._subs});
-  if(t.repetir&&!t.fecha)t.fecha=hoy();if(t.aviso!=null&&!t.hora)t.aviso=null;cerrarModal();guardar();sonUI("ok");toast("Guardado ✓")}
+  Object.assign(t,{t:txt,fecha:v("vt-f"),hora:v("vt-h"),aviso:v("vt-av")===""?null:+v("vt-av"),repetir:rep,diasRep:rep==="dias"?dias:null,prio:+v("vt-p")||4,proyecto:pr,meta:mt,etiquetas:v("vt-e").split(/[\s,#]+/).filter(Boolean),notas:v("vt-n"),subtareas:abrirTarea._subs});
+  if(t.repetir==="dias"&&(!t.fecha||!dias.includes(parseD(t.fecha).getDay())))t.fecha=primerDiaRep(dias,t.fecha&&t.fecha>hoy()?t.fecha:hoy());
+  if(t.repetir&&!t.fecha)t.fecha=hoy();if(t.aviso!=null&&!t.hora)t.aviso=null;cerrarModal();guardar();sonUI("ok");toast(t.fecha?"Guardado ✓":"Guardado en Pendientes ✓")}
 function abrirProyecto(id){const p=id?vP().find(x=>x.id===id):null;vEdit=p?p.id:null;const x=p||{n:"",emoji:"📁",color:COLORES_P[vP().length%COLORES_P.length],desc:"",fechaLimite:""};
-  abrirModal(`<h2 style="margin:0 0 10px">${p?"Editar proyecto":"Nuevo proyecto"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vp-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Nombre</label><input id="vp-n" value="${esc(x.n)}" placeholder="Ej: Mudanza"></div></div>
+  abrirModal(`${p?"":segNuevo("proyecto")}<h2 style="margin:0 0 10px">${p?"Editar proyecto":"Nuevo proyecto"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vp-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Nombre</label><input id="vp-n" value="${esc(x.n)}" placeholder="Ej: Mudanza"></div></div>
     <label>Color</label><div class="chips">${COLORES_P.map(c=>`<button data-vact="vp-color" data-c="${c}" style="width:34px;height:34px;border-radius:50%;padding:0;background:${c};box-shadow:${x.color===c?"0 0 0 3px var(--card),0 0 0 5px "+c:"none"}"></button>`).join("")}</div>
     <label>Fecha límite (opcional)</label><input id="vp-f" type="date" value="${x.fechaLimite||""}"><label>Descripción</label><textarea id="vp-d" rows="2">${esc(x.desc||"")}</textarea>
     <button class="btn" data-vact="proy-guardar" style="margin-top:12px">Guardar</button><div class="grid2" style="margin-top:8px"><button class="btn sec" style="margin:0" data-act="cerrar">Cancelar</button>${p?`<button class="btn sec" style="margin:0" data-vact="proy-archivar" data-id="${p.id}">${p.archivado?"Desarchivar":"Archivar"}</button>`:`<span></span>`}</div>
-    ${p?`<button class="btn danger" style="margin-top:8px" data-vact="proy-borrar" data-id="${p.id}">Borrar proyecto (las tareas quedan en tu bandeja)</button>`:""}`);abrirProyecto._c=x.color}
+    ${p?`<button class="btn danger" style="margin-top:8px" data-vact="proy-borrar" data-id="${p.id}">Borrar proyecto (las tareas quedan en Pendientes)</button>`:""}`);abrirProyecto._c=x.color}
 function abrirMeta(id){const m=id?vM().find(x=>x.id===id):null;vEdit=m?m.id:null;const x=m||{n:"",emoji:"🎯",area:"personal",fecha:"",porque:"",ahorroMeta:"",color:"#7c5cff"};
-  abrirModal(`<h2 style="margin:0 0 10px">${m?"Editar meta":"Nueva meta"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vm-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Meta</label><input id="vm-n" value="${esc(x.n)}" placeholder="Ej: Correr 10 km"></div></div>
+  abrirModal(`${m?"":segNuevo("meta")}<h2 style="margin:0 0 10px">${m?"Editar meta":"Nueva meta"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vm-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Meta</label><input id="vm-n" value="${esc(x.n)}" placeholder="Ej: Correr 10 km"></div></div>
     <label>Área de tu vida</label><select id="vm-a">${Object.entries(AREAS_META).map(([k,[e,n]])=>`<option value="${k}" ${x.area===k?"selected":""}>${e} ${n}</option>`).join("")}</select>
     <label>Para cuándo (opcional)</label><input id="vm-f" type="date" value="${x.fecha||""}"><label>¿Por qué es importante para ti?</label><textarea id="vm-p" rows="2" placeholder="Te lo recordaré cuando la abras">${esc(x.porque||"")}</textarea>
     ${(S.metas||[]).length?`<label>Enlazar con una meta de ahorro (Finanzas)</label><select id="vm-ah"><option value="">—</option>${(S.metas||[]).map(a=>`<option value="${a.id}" ${x.ahorroMeta===a.id?"selected":""}>${esc(a.n||"Meta")}</option>`).join("")}</select>`:""}
     ${!m?`<label>Primeros pasos (uno por línea)</label><textarea id="vm-h" rows="3" placeholder="Comprar tenis\nCorrer 3 km\nCorrer 5 km"></textarea>`:""}
     <button class="btn" data-vact="meta-guardar" style="margin-top:12px">Guardar</button><div class="grid2" style="margin-top:8px"><button class="btn sec" style="margin:0" data-act="cerrar">Cancelar</button>${m?`<button class="btn danger" style="margin:0" data-vact="meta-borrar" data-id="${m.id}">Borrar</button>`:`<span></span>`}</div>`)}
 function abrirHabito(id,pre){const h=id?vH().find(x=>x.id===id):null;vEdit=h?h.id:null;const x=h||Object.assign({n:"",emoji:"✨",dias:[0,1,2,3,4,5,6],hora:"",frec:"dias",veces:3},pre||{});abrirHabito._frec=x.frec||"dias";abrirHabito._veces=metaSem(x);
-  abrirModal(`<h2 style="margin:0 0 10px">${h?"Editar hábito":"Nuevo hábito"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vh-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Hábito</label><input id="vh-n" value="${esc(x.n)}" placeholder="Ej: Leer 20 minutos"></div></div>
+  abrirModal(`${h?"":segNuevo("habito")}<h2 style="margin:0 0 10px">${h?"Editar hábito":"Nuevo hábito"}</h2><div class="grid2" style="grid-template-columns:72px 1fr"><div><label>Ícono</label><input id="vh-e" value="${esc(x.emoji||"")}" maxlength="4" style="text-align:center;font-size:20px"></div><div><label>Hábito</label><input id="vh-n" value="${esc(x.n)}" placeholder="Ej: Leer 20 minutos"></div></div>
     <label>¿Cómo lo mides?</label><div class="seg" id="vh-frec"><button data-vact="vh-frec" data-k="dias" class="${(x.frec||"dias")==="dias"?"on":""}">Días fijos</button><button data-vact="vh-frec" data-k="semana" class="${x.frec==="semana"?"on":""}">Veces por semana</button></div>
     <div id="vh-fdias" style="${x.frec==="semana"?"display:none":""}"><label>Qué días</label><div class="chips" id="vh-dias">${[1,2,3,4,5,6,0].map(d=>`<button data-vact="vh-dia" data-d="${d}" class="${(x.dias||[]).includes(d)?"on":""}">${DIAS_C[d]}</button>`).join("")}</div></div>
     <div id="vh-fsem" style="${x.frec==="semana"?"":"display:none"}"><label>¿Cuántas veces por semana? <span class="small muted">(el día que puedas)</span></label><div class="chips" id="vh-veces">${[1,2,3,4,5,6].map(n=>`<button data-vact="vh-veces" data-n="${n}" class="${metaSem(x)===n?"on":""}">${n} ${n===1?"vez":"veces"}</button>`).join("")}</div></div>
@@ -4445,7 +4483,7 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "ir-hub":sonUI("atras");abrirHub(false);break;
     case "rapido-add":{const inp=a.parentElement.querySelector("input");const txt=(inp&&inp.value||"").trim();if(!txt){sonUI("error");return}const extra={};if(a.dataset.meta)extra.meta=a.dataset.meta;if(area==="vida"&&vtab==="proyectos"&&vProy&&!/\s[+@]/.test(" "+txt))extra.proyecto=vProy;
       const t=nuevaTarea(txt,extra);if(!t)return;if(extra.proyecto&&!t.proyecto)t.proyecto=extra.proyecto;if(area==="vida"&&vtab==="proyectos"&&vProy&&!t.proyecto)t.proyecto=vProy;inp.value="";try{olvidarCampos(["vd-rapido"])}catch(e){}guardar();sonUI("ok");
-      toast(`Agregada${t.fecha?" · "+nombreDia(t.fecha).toLowerCase():" a la bandeja"}${t.hora?" "+horaBonita(t.hora):""}`);break}
+      toast(`Agregada${t.fecha?" · "+nombreDia(t.fecha).toLowerCase():" a Pendientes"}${t.hora?" "+horaBonita(t.hora):""}`);break}
     case "tarea-ok":completarTarea(id);break;
     case "tarea-abrir":sonUI("tap");abrirTarea(id);break;
     case "tarea-guardar":guardarTareaForm();break;
@@ -4465,7 +4503,7 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "proy-editar":abrirProyecto(id);break;
     case "vp-color":abrirProyecto._c=a.dataset.c;a.parentElement.querySelectorAll("button").forEach(b=>b.style.boxShadow=b===a?`0 0 0 3px var(--card),0 0 0 5px ${b.dataset.c}`:"none");break;
     case "proy-guardar":{const n=val("vp-n").trim();if(!n){sonUI("error");return toast("Ponle un nombre")}let p=vEdit?vP().find(x=>x.id===vEdit):null;if(!p){p={id:uid(),ts:Date.now()};vP().push(p)}
-      Object.assign(p,{n,emoji:val("vp-e").trim()||"📁",color:abrirProyecto._c,fechaLimite:val("vp-f"),desc:val("vp-d")});cerrarModal();vProy=p.id;guardar();sonUI("ok");break}
+      const esNuevo=!vEdit;Object.assign(p,{n,emoji:val("vp-e").trim()||"📁",color:abrirProyecto._c,fechaLimite:val("vp-f"),desc:val("vp-d")});cerrarModal();vProy=p.id;if(esNuevo){vtab="proyectos";toast("Proyecto creado ✓")}guardar();sonUI("ok");break}
     case "proy-archivar":{const p=vP().find(x=>x.id===id);if(p){p.archivado=!p.archivado;cerrarModal();vProy=null;guardar();sonUI("ok")}break}
     case "proy-borrar":{for(const t of vT())if(t.proyecto===id)t.proyecto="";marcarBorrado(id);S.vProyectos=vP().filter(x=>x.id!==id);vProy=null;cerrarModal();guardar();sonUI("atras");break}
     case "proy-abrir":vProy=id;sonUI("tap");window.scrollTo(0,0);render();break;
@@ -4477,7 +4515,7 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "meta-editar":abrirMeta(id);break;
     case "meta-guardar":{const n=val("vm-n").trim();if(!n){sonUI("error");return toast("Escribe tu meta")}let m=vEdit?vM().find(x=>x.id===vEdit):null;const nueva=!m;if(!m){m={id:uid(),ts:Date.now(),hitos:[],hecha:false};vM().push(m)}
       Object.assign(m,{n,emoji:val("vm-e").trim()||"🎯",area:val("vm-a")||"personal",fecha:val("vm-f"),porque:val("vm-p"),ahorroMeta:val("vm-ah")});if(nueva)m.hitos=val("vm-h").split("\n").map(x=>x.trim()).filter(Boolean).map(t=>({t,h:false}));
-      cerrarModal();vMeta=m.id;guardar();sonUI("ok");break}
+      cerrarModal();vMeta=m.id;if(nueva){vtab="metas";toast("Meta creada ✓")}guardar();sonUI("ok");break}
     case "meta-borrar":{for(const t of vT())if(t.meta===id)t.meta="";marcarBorrado(id);S.vMetas=vM().filter(x=>x.id!==id);vMeta=null;cerrarModal();guardar();sonUI("atras");break}
     case "meta-abrir":vMeta=id;if(vtab!=="metas"){vtab="metas"}sonUI("tap");window.scrollTo(0,0);render();break;
     case "meta-volver":vMeta=null;sonUI("atras");render();break;
@@ -4492,6 +4530,11 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "habito-guardar":{const n=val("vh-n").trim();if(!n){sonUI("error");return toast("Ponle un nombre")}const frec=abrirHabito._frec||"dias";let dias=[...document.querySelectorAll("#vh-dias button.on")].map(b=>+b.dataset.d);if(frec==="semana")dias=[0,1,2,3,4,5,6];else if(!dias.length)return toast("Elige al menos un día");
       let h=vEdit?vH().find(x=>x.id===vEdit):null;if(!h){h={id:uid(),ts:Date.now()};vH().push(h)}Object.assign(h,{n,emoji:val("vh-e").trim()||"✨",dias,hora:val("vh-h"),frec,veces:frec==="semana"?abrirHabito._veces:null,mod:Date.now()});cerrarModal();guardar();sonUI("ok");break}
     case "vh-frec":abrirHabito._frec=a.dataset.k;a.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===a));document.getElementById("vh-fdias").style.display=a.dataset.k==="semana"?"none":"";document.getElementById("vh-fsem").style.display=a.dataset.k==="semana"?"":"none";sonUI("tap");break;
+    case "nuevo-tipo":{const k=a.dataset.k;if(k==="tarea"){const tx=document.getElementById("vh-n")||document.getElementById("vp-n")||document.getElementById("vm-n")||document.getElementById("vd-comp");abrirTarea(null,{});if(tx&&tx.value){const t=document.getElementById("vt-t");if(t)t.value=tx.value}}else{const tt=(document.getElementById("vt-t")||{}).value||"";abrirNuevo(k);const n=document.getElementById(k==="proyecto"?"vp-n":k==="meta"?"vm-n":k==="habito"?"vh-n":"vd-comp");if(n&&tt)n.value=tt}sonUI("tap");break}
+    case "vt-cuando":{const f=a.dataset.f;const i=document.getElementById("vt-f");if(i)i.value=f;vtSyncFecha();sonUI("tap");break}
+    case "vt-dia":{const d=+a.dataset.d;const L=abrirTarea._dias=abrirTarea._dias||[];const k=L.indexOf(d);if(k>=0)L.splice(k,1);else L.push(d);a.classList.toggle("on",k<0);sonUI("tap");break}
+    case "comp-add-modal":{const inp=document.getElementById("vd-comp");const raw=(inp&&inp.value||"").trim();if(!raw){sonUI("error");return}const r=parsearCompra(raw);if(!r.t)return;if(porComprar().some(x=>normTx(x.t)===normTx(r.t))){toast(`"${r.t}" ya está en la lista`);inp.value="";return}
+      vCo().push({id:uid(),ts:Date.now(),t:r.t,cant:r.cant,precio:r.precio||0,cat:catCompra(r.t),comprado:false});inp.value="";guardar();sonUI("ok");toast(`Anotado: ${r.t} · escribe otra o cierra`);setTimeout(()=>inp.focus(),60);break}
     case "vh-veces":abrirHabito._veces=+a.dataset.n;a.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===a));sonUI("tap");break;
     case "habito-borrar":{marcarBorrado(id);for(const k of vK().filter(k=>k.h===id))marcarBorrado(k.id);S.vHabitos=vH().filter(x=>x.id!==id);S.vMarcas=vK().filter(k=>k.h!==id);cerrarModal();guardar();sonUI("atras");break}
     case "habito-sugeridos":{const sug=[["🏋️","Gimnasio",[1,3,5]],["📖","Leer 20 minutos",[0,1,2,3,4,5,6]],["💧","Tomar 2 L de agua",[0,1,2,3,4,5,6]],["🧾","Anotar mis gastos",[0,1,2,3,4,5,6]]];
@@ -4503,7 +4546,7 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "son-probar":sonUI(a.dataset.k);break;
     case "permiso-notif":try{if(ES_APK&&window.Android.pedirPermisoNotificaciones)window.Android.pedirPermisoNotificaciones();else if("Notification" in window)Notification.requestPermission().then(()=>render())}catch(e){}break;
     case "vida-salir-ajustes":vtab="hoy";sonUI("atras");render();break;
-    case "ir-comp":vtab="pendientes";vLista="compras";sonUI("tap");window.scrollTo(0,0);render();setTimeout(()=>document.getElementById("vd-comp")?.focus(),100);break;
+    case "ir-comp":vtab="compras";sonUI("tap");window.scrollTo(0,0);render();setTimeout(()=>document.getElementById("vd-comp")?.focus(),100);break;
     case "lista":vLista=a.dataset.k;sonUI("nav",{i:vLista==="compras"?1:0});render();break;
     case "comp-add":{const inp=document.getElementById("vd-comp");const raw=(inp&&inp.value||"").trim();if(!raw){sonUI("error");return}const r=parsearCompra(raw);if(!r.t){sonUI("error");return}
       const ya=porComprar().find(x=>normTx(x.t)===normTx(r.t));if(ya){toast(`"${ya.t}" ya está en la lista`);inp.value="";return}
@@ -4519,8 +4562,9 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
       <label>Categoría</label><select id="co-cat">${CAT_COMPRA.map(c=>`<option value="${c[0]}" ${(x.cat||catCompra(x.t))===c[0]?"selected":""}>${c[1]} ${c[2]}</option>`).join("")}</select><label>Nota (marca, tienda…)</label><input id="co-n" value="${esc(x.nota||"")}" placeholder="Ej. la del empaque azul, en D1">
       <button class="btn" data-vact="comp-guardar" data-id="${x.id}">Guardar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break}
     case "comp-guardar":{const x=vCo().find(z=>z.id===id);const t=val("co-t").trim();if(!x||!t)return;Object.assign(x,{t,cant:val("co-c").trim(),precio:num(val("co-p")),cat:val("co-cat"),nota:val("co-n").trim()});cerrarModal();guardar();sonUI("ok");break}
-    case "ir-pend":vtab="pendientes";vLista="pend";sonUI("tap");window.scrollTo(0,0);render();setTimeout(()=>document.getElementById("vd-pend")?.focus(),100);break;
-    case "pend-add":{const inp=document.getElementById("vd-pend");const t=(inp&&inp.value||"").trim();if(!t){sonUI("error");return}vPe().push({id:uid(),ts:Date.now(),t,hecho:false});inp.value="";try{olvidarCampos(["vd-pend"])}catch(e){}guardar();sonUI("ok");setTimeout(()=>document.getElementById("vd-pend")?.focus(),60);break}
+    case "ir-pend":vtab="tareas";vFiltro="pendientes";sonUI("tap");window.scrollTo(0,0);render();setTimeout(()=>document.getElementById("vd-pend")?.focus(),100);break;
+    case "pend-add":{const inp=document.getElementById("vd-pend");const t=(inp&&inp.value||"").trim();if(!t){sonUI("error");return}vT().push({id:uid(),ts:Date.now(),t,notas:"",fecha:"",hora:"",aviso:null,prio:4,etiquetas:[],proyecto:"",repetir:"",estado:"pendiente",hecha:false,subtareas:[],meta:""});inp.value="";guardar();sonUI("ok");break}
+    case "pend-add-viejo":{const inp=document.getElementById("vd-pend");const t=(inp&&inp.value||"").trim();if(!t){sonUI("error");return}vPe().push({id:uid(),ts:Date.now(),t,hecho:false});inp.value="";try{olvidarCampos(["vd-pend"])}catch(e){}guardar();sonUI("ok");setTimeout(()=>document.getElementById("vd-pend")?.focus(),60);break}
     case "pend-ok":{const x=vPe().find(z=>z.id===id);if(!x)return;x.hecho=!x.hecho;x.hechoEn=x.hecho?Date.now():null;guardar();sonUI(x.hecho?"check":"atras");break}
     case "pend-del":{marcarBorrado(id);S.vPend=vPe().filter(z=>z.id!==id);guardar();sonUI("atras");break}
     case "pend-editar":{const x=vPe().find(z=>z.id===id);if(!x)return;abrirModal(`<h2 style="margin:0 0 10px">Pendiente</h2><input id="pe-t" value="${esc(x.t)}"><label>Nota (opcional)</label><textarea id="pe-n" rows="2">${esc(x.nota||"")}</textarea><button class="btn" data-vact="pend-guardar" data-id="${x.id}" style="margin-top:12px">Guardar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break}
@@ -4533,8 +4577,8 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
     case "ord-fecha-ok":{const f=val("ord-f");if(!f)return;ordConvertir({fecha:f});break}
     case "ord-proy":ordConvertir({proyecto:id});break;
     case "ord-meta":ordConvertir({meta:id});break;
-    case "ord-hecho":{const x=vPe().find(z=>z.id===_ord.ids[_ord.i]);if(x){x.hecho=true;x.hechoEn=Date.now()}_ord.r.hecho++;_ord.modo="";_ord.i++;sonUI("check");pintarOrdenar();break}
-    case "ord-fuera":{const xid=_ord.ids[_ord.i];marcarBorrado(xid);S.vPend=vPe().filter(z=>z.id!==xid);_ord.r.fuera++;_ord.modo="";_ord.i++;sonUI("atras");pintarOrdenar();break}
+    case "ord-hecho":{const x=vT().find(z=>z.id===_ord.ids[_ord.i]);if(x){x.hecha=true;x.hechaEn=Date.now();x.estado="hecho"}_ord.r.hecho++;_ord.modo="";_ord.i++;sonUI("check");pintarOrdenar();break}
+    case "ord-fuera":{const xid=_ord.ids[_ord.i];marcarBorrado(xid);S.vTareas=vT().filter(z=>z.id!==xid);_ord.r.fuera++;_ord.modo="";_ord.i++;sonUI("atras");pintarOrdenar();break}
     case "ord-deja":_ord.r.deja++;_ord.modo="";_ord.i++;sonUI("tap");pintarOrdenar();break;
     case "ord-salir":{const r=_ord?_ord.r:null;_ord=null;cerrarModal();guardar();if(r&&(r.tarea||r.hecho||r.fuera))toast("Guardado lo que alcanzaste a ordenar ✓");break}
     case "hab-sug":{const x=sugerenciasHabitos()[+a.dataset.i];if(!x)return;vH().push(Object.assign({id:uid(),ts:Date.now(),n:x[1],emoji:x[0],dias:x[2],hora:x[4]||""},x[5]?{frec:"semana",veces:x[5]}:{}));guardar();sonUI("check");toast(`Agregado: ${x[1]}`);break}
