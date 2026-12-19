@@ -867,6 +867,7 @@ function apartadoTarjetas(){const mk=mkHoy();let t=0;for(const g of S.gastos){if
 /* pago mínimo que el banco pidió en el extracto, si ese extracto se paga en el mes mkp (corte hasta 45 días antes del vencimiento) */
 function minBancoMes(d,mkp){if(!mkp)return 0;const [y,m]=mkp.split("-").map(Number);const ult=new Date(y,m,0).getDate();const ven=hoy(new Date(y,m-1,Math.min(ult,d.vence||ult)));let r=0,ts=0;
   for(const x of S.saldos){if(x.deuda!==d.id||!(x.minBanco>0)||!x.corte)continue;const dd=diasEntre(x.corte,ven);if(dd>0&&dd<=45&&(x.ts||0)>=ts){r=x.minBanco;ts=x.ts||0}}return r}
+function sinAbonoMes(mk){return !!(mk&&S.config&&S.config.sinAbono&&S.config.sinAbono[mk])}
 function simularMes(saldos,disp,mkp){
   const orden=[...S.deudas].sort((a,b)=>a.orden-b.orden);
   const r={};let totMin=0;
@@ -878,6 +879,7 @@ function simularMes(saldos,disp,mkp){
     r[d.id]={ini:s,int,min,extra:0};totMin+=min;
   }
   let libre=Math.max(0,disp-totMin);
+  if(sinAbonoMes(mkp))return {r,fin:Object.fromEntries(orden.map(d=>[d.id,Math.max(0,r[d.id].ini+r[d.id].int-r[d.id].min)])),totMin,sobra:libre,falta:Math.max(0,totMin-disp),sinAbono:true};
   for(const d of orden){
     const x=r[d.id];const cab=Math.max(0,x.ini+x.int-x.min);
     const e=Math.min(libre,cab);x.extra=e;libre-=e;
@@ -1159,6 +1161,9 @@ function vInicio(){
   {const sinC=orden.filter(d=>deudaIniciada(d)&&!esPrestamo(d)&&!diaCorte(d)&&!minBancoMes(d,P.mk)&&cuotasCompras(d.id,P.mk)>0&&P.este.r[d.id].ini>0);if(sinC.length)h+=`<div class="note" style="margin-top:10px">¿El mínimo no te cuadra con el del banco? La app está sumando a este pago todas las compras con tarjeta del mes pasado, pero las que hiciste después del corte se cobran el mes siguiente. Anota el <b>día de corte</b> de ${sinC.map(d=>esc(d.n)).join(", ")} en Ajustes › Deudas, o el extracto con su pago mínimo en Pagos, y el cálculo queda exacto.<button class="btn sec" data-act="ir-tab" data-t="pagos" style="margin-top:8px">Anotar el extracto</button></div>`}
   if(P.este.falta>0){const cm=reservasMes(P.mk);h+=`<div class="note bad" style="margin-top:10px">${cm>0?`Las cuotas de compras con tarjeta (${$$(cm)}) subieron los pagos de este mes y no alcanza con la plata para deudas: faltan ${$$(P.este.falta)}, que salen de tu plata para gastar (ya está descontado en Semana).`:(()=>{const top=[...S.deudas].filter(d=>P.este.r[d.id]).sort((a,b)=>P.este.r[b.id].min-P.este.r[a.id].min)[0];return `Los mínimos de este mes suman más que la plata que tienes para deudas${top?` (el más alto es el de ${esc(top.n)}: ${$$(P.este.r[top.id].min)})`:""}: faltan ${$$(P.este.falta)}, que salen de tu plata para gastar (ya está descontado en Semana). No necesitas pagar nada extra.`})()}</div>`}
   if(siguiente) h+=`<button class="btn" data-act="pago-rapido" data-deuda="${siguiente.d.id}" data-monto="${Math.round(siguiente.falta)}">Registrar pago a ${esc(siguiente.d.n)} · ${$$(siguiente.falta)}</button>`;
+  {const abonoPend=orden.reduce((a,d)=>{const x=P.este.r[d.id];if(!x||!deudaIniciada(d))return a;const pag=pagadoMes(d.id,P.mk);return a+Math.max(0,Math.min(x.extra,x.min+x.extra-pag))},0);
+   if(sinAbonoMes(P.mk))h+=`<div class="note" style="margin-top:10px">Este mes pagas <b>solo los mínimos</b>: la plata del abono extra quedó en tu disponible y en tu presupuesto. El plan lo reparte en los meses que siguen.<button class="mini" data-act="sin-abono" data-mk="${P.mk}" data-v="0" style="margin-top:8px">Volver a abonar este mes</button></div>`;
+   else if(abonoPend>=1000)h+=`<button class="btn sec" data-act="sin-abono" data-mk="${P.mk}" data-v="1" style="margin-top:8px">Este mes no voy a abonar extra (${$$(abonoPend)})</button>`}
   h+=`</div>`;
   }
   // tarjetas
@@ -1821,13 +1826,19 @@ document.addEventListener("click",async e=>{
     case "add-espera":{const it=(val("e-item")||"").trim();if(!it)return toast("¿Qué quieres comprar?");S.espera.push({id:uid(),creado:Date.now(),item:it,precio:num(val("e-precio")),estado:"esperando"});guardar();toast("En espera. Vuelve en 48 horas.");break}
     case "descartar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="descartado";x.cerrado=hoy()}guardar();if(cel().espera&&x){celebrar("normal","¡Decisión ganadora!",$$(x.precio)+" que siguen en tu bolsillo");break}toast("¡Bien! "+$$(x?.precio)+" que no salen de tu bolsillo.");break}
     case "comprar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="comprado";x.cerrado=hoy();S.gastos.push({id:uid(),ts:Date.now(),fecha:hoy(),cat:"Otro",monto:x.precio,medio:"debito",nota:x.item})}guardar();toast("Anotado como gasto con débito");break}
+    case "sin-abono":{const mk=a.dataset.mk;S.config.sinAbono=S.config.sinAbono||{};if(a.dataset.v==="1")S.config.sinAbono[mk]=true;else delete S.config.sinAbono[mk];guardar();sonUI("ok");toast(a.dataset.v==="1"?"Listo: este mes solo mínimos. Esa plata vuelve a tu presupuesto":"El abono extra vuelve al plan de este mes");break}
     case "exportar":{
       const txt=JSON.stringify(S,null,1);const nombre="respaldo-plan-tarjetas-"+hoy()+".json";
       let ok=false;
       if(ES_APK){ok=!!window.Android.guardarArchivo(nombre,txt);if(ok){S.ultimoRespaldo=hoy();guardar();toast("Respaldo guardado en Descargas ✓")}else toast("No se pudo guardar; usa Compartir");break}
-      try{const dl=await window.claude?.use?.("downloads");if(dl){await dl.save({filename:nombre,data:txt});ok=true}}catch(err){}
-      if(ok){S.ultimoRespaldo=hoy();guardar();toast("Respaldo descargado ✓")}
-      else toast("No se pudo descargar; usa \"Copiar respaldo como texto\"");
+      let cancel=false,dl=null;
+      if(window.claude&&window.claude.use){try{dl=await Promise.race([window.claude.use("downloads"),new Promise(r=>setTimeout(()=>r(null),4000))])}catch(err){dl=null}}
+      if(dl){try{await dl.save({filename:nombre,data:txt});ok=true}catch(err){if(err&&err.code==="declined")cancel=true}}
+      if(!ok&&!cancel){try{const f=new File([txt],nombre,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[f]})&&/android|iphone|ipad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:nombre});ok=true}}catch(err){if(err&&err.name==="AbortError")cancel=true}}
+      if(!ok&&!cancel){try{const u=URL.createObjectURL(new Blob([txt],{type:"application/json"}));const el=document.createElement("a");el.href=u;el.download=nombre;el.rel="noopener";document.body.appendChild(el);el.click();setTimeout(()=>{URL.revokeObjectURL(u);el.remove()},4000);ok=true}catch(err){}}
+      if(ok){S.ultimoRespaldo=hoy();guardar();toast("Respaldo descargado ✓ (revisa tu carpeta de Descargas)")}
+      else if(cancel)toast("Descarga cancelada");
+      else{try{await navigator.clipboard.writeText(txt);S.ultimoRespaldo=hoy();guardar();toast("No se pudo descargar aquí: lo copié como texto. Pégalo en una nota o en Drive")}catch(err){toast("No se pudo descargar; usa \"Copiar respaldo como texto\"")}}
       break}
     case "compartir":{try{window.Android.compartir("respaldo-plan-tarjetas-"+hoy()+".json",JSON.stringify(S));S.ultimoRespaldo=hoy();guardar()}catch(err){toast("No se pudo compartir")}break}
     case "copiar":{if(ES_APK){window.Android.copiar(JSON.stringify(S));S.ultimoRespaldo=hoy();guardar();toast("Copiado ✓");break}try{await navigator.clipboard.writeText(JSON.stringify(S));S.ultimoRespaldo=hoy();guardar();toast("Copiado. Pégalo en una nota o en Drive.")}catch(err){abrirModal(`<h2>Copia este texto</h2><textarea rows="10" readonly>${esc(JSON.stringify(S))}</textarea><button class="btn" data-act="cerrar">Listo</button>`)}break}
