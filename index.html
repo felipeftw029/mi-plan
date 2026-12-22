@@ -614,38 +614,22 @@ const DEFAULT_STATE = () => ({
   creado: hoy(),
   actualizado: 0,
   ultimoRespaldo: null,
-  inicioRacha: "2026-11-14",
-  planDesde: "2026-12", // noviembre ya quedó pagado
+  inicioRacha: hoy(),
+  planDesde: hoy().slice(0,7),
   config: {
-    ingresos: [{n:"Sueldo neto", v:5300000, dia:30}],
+    ingresos: [],
     categorias: [{n:"Salud"},{n:"Regalos"},{n:"Ropa"},{n:"Hogar"},{n:"Mascotas"},{n:"Otro"}],
     fondoInicial: 0,
-    primaDic: 2500000, primaJun: 2500000, pctPrima: 0.8,
-    semanas: 4.33, fondoMensual: 200000,
-    fijos: [
-      {n:"Arriendo", v:400000, dia:5},{n:"Servicios", v:400000, dia:15},
-      {n:"Smart Fit", v:109900},{n:"YouTube", v:20900},{n:"HBO Max", v:29900},
-      {n:"Xbox Game Pass", v:50000},{n:"Virgin Mobile", v:20700},{n:"Google One", v:9900},{n:"Spotify", v:10539}
-    ],
+    primaDic: 0, primaJun: 0, pctPrima: 0.8,
+    semanas: 4.33, fondoMensual: 0,
+    fijos: [],
     semanales: [
-      {n:"Comida / mercado", v:150000},{n:"Trabajo", v:100000},
-      {n:"Transporte", v:46000},{n:"Salidas", v:69000},{n:"Imprevistos", v:35000}
+      {n:"Comida / mercado", v:0},{n:"Transporte", v:0},{n:"Salidas", v:0},{n:"Imprevistos", v:0}
     ]
   },
-  deudas: [
-    {id:"one",  n:"One Rewards",     tasa:0.0209, capital:55767,  seguro:4390, vence:4,  orden:1},
-    {id:"oro",  n:"Davibank Oro",    tasa:0.0209, capital:189342, seguro:6290, vence:17, orden:2},
-    {id:"rappi",n:"RappiCard",       tasa:0.0203, capital:317137, seguro:0,    vence:10, orden:3},
-    {id:"davi", n:"Davivienda 7127", tasa:0.0192, capital:226464, seguro:5990, vence:15, orden:4}
-  ],
-  // saldo real conocido (de extracto); los pagos y compras posteriores se descuentan / suman
-  saldos: [
-    {id:"base-one", fecha:"2026-11-14", deuda:"one",   saldo:1137310, nota:"Extracto oct. menos pago de noviembre"},
-    {id:"base-oro", fecha:"2026-11-14", deuda:"oro",   saldo:6258562, nota:"Extracto oct. menos pago de noviembre"},
-    {id:"base-rappi", fecha:"2026-11-14", deuda:"rappi", saldo:8399273, nota:"Extracto oct. menos pago de noviembre"},
-    {id:"base-davi", fecha:"2026-11-14", deuda:"davi",  saldo:6417412, nota:"Extracto oct. menos pago de noviembre"}
-  ],
-  base: {fecha:"2026-08-05", total:23920308},
+  deudas: [],
+  saldos: [],
+  base: {fecha:hoy(), total:0},
   pagos: [],     // {id, fecha, deuda, monto, nota}
   gastos: [],    // {id, fecha, cat, monto, medio:'debito'|'efectivo'|'credito', deuda?, nota}
   extras: [],    // ingresos extra {id,ts,fecha,concepto,monto}
@@ -727,13 +711,7 @@ async function subir(){
   if(pendingSave){pendingSave=false;subir()}
 }
 
-const PAGOS_NOV=[["one",294622],["rappi",599335],["davi",366119],["oro",1743958]];
-function agregarPagosNov(o){
-  if(o.pagosNovAgregados)return;
-  o.pagos=o.pagos||[];
-  for(const [d,m] of PAGOS_NOV) o.pagos.push({id:"nov-"+d,ts:1,fecha:"2026-11-09",deuda:d,monto:m,nota:"Mínimo de noviembre (ya estaba descontado de la deuda)",previo:true});
-  o.pagosNovAgregados=true;
-}
+function agregarPagosNov(o){o.pagosNovAgregados=true}
 function migrar(o){
   const d=DEFAULT_STATE();
   if(!o||typeof o!=="object")return d;
@@ -1656,7 +1634,7 @@ document.addEventListener("click",async e=>{
     case "ce-estilo":{cel().estilo=a.dataset.k;guardar();sonar("normal");break}
     case "ce-probar":{const vv=document.getElementById("ce-vol");if(vv)cel().volumen=Number(vv.value);guardar();celebrar("normal","¡Así suena!","Cada pago a una deuda se celebra así");break}
     case "ce-anim":{cel().anim=a.dataset.k;guardar();if(a.dataset.k!=="ninguna")lanzarAnim("normal");break}
-    case "ce-demo": celebrar("grande","¡Cerraste One Rewards!","Así se celebra cuando una deuda queda en cero");break;
+    case "ce-demo": celebrar("grande","¡Cerraste tu tarjeta!","Así se celebra cuando una deuda queda en cero");break;
     case "ap-color":{apar().color=a.dataset.k;guardar();break}
     case "ap-set":{apar()[a.dataset.p]=a.dataset.k;guardar();break}
     case "ap-propio":{const A=apar();A.propio=Object.assign({},A.propio);A.propio[a.dataset.k]=a.dataset.c;A.color="propio";guardar();break}
@@ -1856,7 +1834,7 @@ document.addEventListener("click",async e=>{
     case "add-item":{const k=a.dataset.l;guardarListaSilencioso(k);{let base=k==="categorias"?"Nueva categoría":"Nuevo",n=base,c=2;const ex=(k==="categorias"?todasCats():S.config[k].map(x=>x.n));while(ex.includes(n))n=base+" "+c++;S.config[k].push(k==="categorias"?{n}:{n,v:0})}guardar();setTimeout(()=>{const ins=document.querySelectorAll(`[data-l="${k}"][data-f="n"]`);const last=ins[ins.length-1];if(last){const dd=last.closest("details");if(dd)dd.open=true;last.focus();last.select()}},30);break}
     case "del-item":{const k=a.dataset.l;guardarListaSilencioso(k);S.config[k].splice(+a.dataset.i,1);guardar();break}
     case "save-deudas":{document.querySelectorAll("[data-dd]").forEach(inp=>{const d=deuda(inp.dataset.dd);if(!d)return;const k=inp.dataset.k;d[k]=k==="n"?(inp.value.trim()||d.n):k==="tasa"?num(inp.value)/100:num(inp.value)});guardar();toast("Tarjetas guardadas ✓");break}
-    case "reset": abrirModal(`<h2>¿Seguro?</h2><p class="small muted">Se borra todo lo que has anotado y la app vuelve a los saldos de noviembre de 2026.</p><button class="btn danger" data-act="confirm-reset">Sí, borrar todo</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break;
+    case "reset": abrirModal(`<h2>¿Seguro?</h2><p class="small muted">Se borra todo lo que has anotado y la app vuelve a empezar en blanco.</p><button class="btn danger" data-act="confirm-reset">Sí, borrar todo</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break;
     case "confirm-reset":{const bo=Object.assign({},S.borrados||{});for(const k of LISTAS)for(const x of (S[k]||[]))if(x&&x.id&&!/^(base-|nov-|one$|oro$|rappi$|davi$)/.test(x.id))bo[x.id]=Date.now();S=migrar(DEFAULT_STATE());S.borrados=bo;}cerrarModal();guardar();toast("Listo, empezamos de nuevo");break;
   }
 });
@@ -2735,7 +2713,7 @@ function subApariencia(){
   <div class="card"><h2>Animaciones</h2><div class="seg">${[["completa","Épicas ✨"],["suave","Suaves"],["apagada","Apagadas"]].map(([k,l])=>`<button data-act="ap-set" data-p="anim" data-k="${k}" class="${A.anim===k?"on":""}">${l}</button>`).join("")}</div><p class="small muted" style="margin:8px 0 0">Transiciones entre pantallas, cifras que cuentan y barras que se llenan.</p></div>
   <div class="card"><h2>Tamaño de letra</h2><div class="seg">${TAMANOS.map(([k,l])=>`<button data-act="ap-letra" data-k="${k}" class="${A.letra===k?"on":""}">${l}</button>`).join("")}</div></div>
   <div class="card"><h2>Espacio entre elementos</h2><div class="seg"><button data-act="ap-dens" data-k="comoda" class="${A.densidad==="comoda"?"on":""}">Cómodo</button><button data-act="ap-dens" data-k="compacta" class="${A.densidad==="compacta"?"on":""}">Compacto</button></div><p class="small muted" style="margin:8px 0 0">Compacto muestra más información por pantalla.</p></div>
-  <div class="card"><h2>Tu nombre</h2><label>Para saludarte arriba (opcional)</label><input id="ap-nombre" value="${esc(A.nombre)}" placeholder="Ej. Felipe"><button class="btn sec" data-act="ap-nombre">Guardar</button></div>
+  <div class="card"><h2>Tu nombre</h2><label>Para saludarte arriba (opcional)</label><input id="ap-nombre" value="${esc(A.nombre)}" placeholder="Ej. Ana"><button class="btn sec" data-act="ap-nombre">Guardar</button></div>
   <div class="card"><h2>Al abrir la app, ir a…</h2><div class="seg">${[["inicio","Inicio"],["semana","Semana"],["gastos","Mes"]].map(([k,l])=>`<button data-act="ap-tab" data-k="${k}" class="${A.inicioTab===k?"on":""}">${l}</button>`).join("")}</div></div>`;
 }
 
@@ -4391,7 +4369,7 @@ function ordConvertir(extra){const x=vT().find(z=>z.id===_ord.ids[_ord.i]);if(!x
 const IDEAS_HAB={"Salud":[["🏃","Hacer ejercicio",[0,1,2,3,4,5,6],4],["🏊","Nadar",[0,1,2,3,4,5,6],2],["🚶","Caminar 30 minutos",[0,1,2,3,4,5,6]],["💧","Tomar 2 L de agua",[0,1,2,3,4,5,6]],["😴","Dormir antes de las 11",[0,1,2,3,4,5,6]],["🧘","Estirar 10 minutos",[1,3,5]]],
   "Mente":[["📖","Leer 20 minutos",[0,1,2,3,4,5,6]],["🧠","Meditar 10 minutos",[0,1,2,3,4,5,6]],["✍️","Escribir 3 cosas buenas del día",[0,1,2,3,4,5,6]],["📵","Sin celular la primera hora",[1,2,3,4,5]]],
   "Productividad":[["🗒️","Planear el día siguiente",[0,1,2,3,4]],["📥","Vaciar mis pendientes",[0,1,2,3,4,5,6]],["📧","Correo en cero al final del día",[1,2,3,4,5]]],
-  "Relaciones":[["📞","Llamar a mi familia",[0]],["❤️","Plan con Andrea",[6]]],
+  "Relaciones":[["📞","Llamar a mi familia",[0]],["❤️","Plan en pareja",[6]]],
   "Aprendizaje":[["🎓","Estudiar 30 minutos",[1,2,3,4,5]],["🇬🇧","Inglés 15 minutos",[1,2,3,4,5]]]};
 function sugerenciasHabitos(){const o=[];const lim=sumarDias(hoy(),-30);const gs=S.gastos.filter(g=>g.fecha>=lim&&!g.ajuste&&!g.fijo);const sum=a=>a.reduce((x,g)=>x+g.monto,0);
   const alm=gs.filter(g=>g.cat==="Trabajo"&&/almuerzo/i.test(g.sub||""));if(alm.length>=6){const avg=sum(alm)/alm.length;o.push(["🥗","Llevar almuerzo",[2,4],`Compraste ${alm.length} almuerzos en 30 días (promedio ${$$(avg)}). Llevarlo 2 días a la semana te ahorra unos ${$$(avg*8.6)} al mes.`])}
@@ -4400,7 +4378,7 @@ function sugerenciasHabitos(){const o=[];const lim=sumarDias(hoy(),-30);const gs
   let sinAnotar=0;for(let i=1;i<=14;i++){const f=sumarDias(hoy(),-i);if(f<(S.creado||"").slice(0,10))break;if(!S.gastos.some(g=>g.fecha===f))sinAnotar++}if(sinAnotar>=3)o.push(["🧾","Anotar mis gastos",[0,1,2,3,4,5,6],`En las últimas dos semanas hubo ${sinAnotar} días sin gastos anotados. Anotar cada noche evita los "gastos no anotados".`,"20:00"]);
   const cr=gs.filter(g=>g.medio==="credito");if(cr.length>=5)o.push(["💳","Día sin tarjeta de crédito",[0,1,2,3,4,5,6],`Usaste la tarjeta ${cr.length} veces en 30 días (${$$(sum(cr))}). Cada día sin usarla es un día que la deuda no crece.`]);
   const gym=S.config.fijos.find(x=>/smart|gym|gimnas/i.test(x.n));if(gym)o.push(["🏋️","Ir al gimnasio",[0,1,2,3,4,5,6],`Pagas ${$$(num(gym.v))} al mes en ${gym.n}: que cada peso cuente. El día que puedas.`,"",3]);
-  if(S.config.semanales.some(x=>/andrea/i.test(x.n))||S.gastos.some(g=>/andrea/i.test(g.sub||"")))o.push(["❤️","Plan con Andrea que no cueste mucho",[6],"Caminar, cocinar juntos o cine en casa: el tiempo juntos cuenta más que lo que se gasta."]);
+  if(S.config.semanales.some(x=>/pareja|novi[ao]|espos[ao]/i.test(x.n)||(((S.config.subcats||{})["Regalos"])||[]).includes(x.n))||S.gastos.some(g=>/pareja|novi[ao]|espos[ao]/i.test(g.sub||"")))o.push(["❤️","Plan en pareja que no cueste mucho",[6],"Caminar, cocinar juntos o cine en casa: el tiempo juntos cuenta más que lo que se gasta."]);
   try{const R=datosInforme(sumarDias(hoy(),-30),hoy());const I=indicadores(R);if(I&&I.diaMax&&/vier|s[aá]b|dom/i.test(I.diaMax))o.push(["📋","Planear el fin de semana",[4],`Los ${I.diaMax} son tus días más caros. Decidir el plan el jueves ayuda a que la semana cierre bien.`])}catch(e){}
   if(porOrdenar().length>=5)o.push(["🗂️","Ordenar mis pendientes",[num(vcfg().diaOrden)],`Tienes ${porOrdenar().length} pendientes sin ordenar.`]);
   try{if(fondoSaldo()<metaFondo()/3)o.push(["🐷","Revisar mi ahorro",[0],"Tu fondo de emergencia todavía es pequeño: mirarlo cada domingo ayuda a no olvidarlo."])}catch(e){}
