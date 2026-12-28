@@ -77,6 +77,15 @@ button.mini:disabled{opacity:.35}
 #modal.show{visibility:visible;opacity:1;transition:opacity .25s ease}
 #modal .sheet{transform:translateY(105%);transition:transform .34s cubic-bezier(.2,.9,.25,1)}
 #modal.show .sheet{transform:none}
+#modal .sheet.ancho{max-width:1040px}
+.lt-fila{display:grid;grid-template-columns:1.25fr 1fr 1.5fr;grid-template-areas:"f m c" "s p p" "n n n";gap:6px;padding:10px 0;border-bottom:1px solid var(--line);position:relative}
+.lt-fila.err{box-shadow:inset 3px 0 0 var(--bad);padding-left:8px}
+.lt-fila input,.lt-fila select{margin:0;padding:9px 8px;font-size:14px;min-width:0;width:100%}
+.lt-f{grid-area:f}.lt-m{grid-area:m}.lt-c{grid-area:c}.lt-s{grid-area:s}.lt-p{grid-area:p;display:flex;gap:4px}.lt-n{grid-area:n;display:flex;gap:4px}
+.lt-p input{width:56px;flex:none}.lt-n button{flex:none;width:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--text);font-size:15px;cursor:pointer}
+.lt-cab{display:none}
+@media(min-width:760px){.lt-fila{grid-template-columns:128px 110px 1.2fr 1.1fr 1.3fr 1.4fr;grid-template-areas:"f m c s p n";padding:6px 0}.lt-cab{display:grid;grid-template-columns:128px 110px 1.2fr 1.1fr 1.3fr 1.4fr;gap:6px;font-size:12px;color:var(--muted);padding:0 0 4px;border-bottom:1px solid var(--line)}}
+.lt-tot{position:sticky;bottom:-20px;background:var(--card);padding:12px 0 4px;margin-top:6px;border-top:1px solid var(--line)}
 #modal .sheet{background:var(--card);width:100%;max-width:620px;border-radius:24px 24px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
 #modal .sheet::before{content:"";display:block;width:36px;height:4px;border-radius:9px;background:var(--line);margin:-10px auto 14px}
 details summary{cursor:pointer;font-weight:600;padding:6px 0}
@@ -1262,6 +1271,7 @@ function formRegistro(){
   let h=`<div class="seg">${seg}</div>
     <label>Monto</label><input id="r-monto" inputmode="numeric" placeholder="Ej. 50000">`;
   if(t==="gasto"){
+    h=h.replace('<label>Monto</label>','<button class="mini" data-act="lote-abrir" style="margin:10px 0 0;width:100%">📋 Anotar varios gastos a la vez (tipo Excel)</button><label>Monto</label>');
     h+=`<label>Categoría</label><select id="r-cat">${opcionesCat()}</select><label>Subcategoría (opcional)</label><select id="r-sub"></select>
       <label>¿Cómo pagaste?</label><div class="seg" id="r-medio">${["debito","efectivo","credito"].map(m=>`<button data-act="reg-medio" data-m="${m}" class="${regMedio===m?"on":""}">${({debito:"Débito",efectivo:"Efectivo",credito:"Tarjeta de crédito"})[m]}</button>`).join("")}</div>
       <div style="display:${regMedio==="credito"?"block":"none"}"><div class="note bad" style="margin:10px 0 0">Esto suma deuda y reinicia tu racha. ¿Puede esperar 48 horas?</div><label>¿Con cuál tarjeta?</label><select id="r-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)}</option>`).join("")}</select><label>¿A cuántas cuotas?</label><input id="r-cuotas" inputmode="numeric" value="1"><p class="small muted" style="margin:4px 0 0">A 1 cuota se cobra completa en el próximo pago de esa tarjeta.</p></div>`;
@@ -1289,6 +1299,72 @@ function refrescarRegistro(){
   for(const k in keep){const e=document.getElementById(k);if(e&&k!=="r-sub"&&!String(keep[k]).startsWith("__"))e.value=keep[k]}
   llenarRSub(keep["r-sub"]);
 }
+/* ---------- Varios gastos a la vez (tipo Excel) ---------- */
+const LOTE_KEY="miplan_lote_v1";let LOTE=null;
+function loteFila(prev){const p=prev||(LOTE&&([...LOTE].reverse().find(x=>num(x.monto)>0)||LOTE[LOTE.length-1]))||{};return {fecha:p.fecha||hoy(),monto:"",cat:p.cat||(S.config.semanales[0]||S.config.categorias[0]||{n:"Otro"}).n,sub:"",medio:p.medio||"debito",cuotas:1,nota:""}}
+function loteGuardarBorr(){try{localStorage.setItem(LOTE_KEY,JSON.stringify({t:Date.now(),f:LOTE}))}catch(e){}}
+function loteBorrar(){try{localStorage.removeItem(LOTE_KEY)}catch(e){}}
+function loteMedios(sel){return [["debito","Débito"],["efectivo","Efectivo"]].map(([v,n])=>`<option value="${v}" ${sel===v?"selected":""}>${n}</option>`).join("")+S.deudas.map(d=>`<option value="t:${d.id}" ${sel==="t:"+d.id?"selected":""}>💳 ${esc(d.n)}</option>`).join("")}
+function loteCats(sel){const sem=S.config.semanales.map(c=>c.n),oc=S.config.categorias.map(c=>c.n);const all=[...sem,...oc];if(sel&&!all.includes(sel))all.push(sel);
+  return `<optgroup label="Día a día">${sem.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup><optgroup label="Ocasionales">${oc.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup>${all.length>sem.length+oc.length?`<option selected>${esc(sel)}</option>`:""}`}
+function loteSubs(cat,sel){return `<option value="">Subcat. (ninguna)</option>`+subsDe(cat).map(x=>`<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("")}
+function loteHtmlFila(r,i){const tarj=String(r.medio).startsWith("t:");
+  return `<div class="lt-fila" data-i="${i}"><input class="lt-f" type="date" data-k="fecha" value="${esc(r.fecha)}" max="${hoy()}"><input class="lt-m" data-k="monto" inputmode="numeric" placeholder="Monto" value="${esc(r.monto)}">
+    <select class="lt-c" data-k="cat">${loteCats(r.cat)}</select><select class="lt-s" data-k="sub">${loteSubs(r.cat,r.sub)}</select>
+    <div class="lt-p"><select data-k="medio">${loteMedios(r.medio)}</select>${tarj?`<input data-k="cuotas" inputmode="numeric" value="${esc(r.cuotas||1)}" title="Cuotas" placeholder="Cuotas">`:""}</div>
+    <div class="lt-n"><input data-k="nota" placeholder="Nota" value="${esc(r.nota)}"><button data-act="lote-dup" data-i="${i}" title="Duplicar fila">⧉</button><button data-act="lote-del" data-i="${i}" title="Quitar fila">✕</button></div></div>`}
+function loteValidas(){return LOTE.map((r,i)=>({r,i,m:num(r.monto)})).filter(x=>x.m>0)}
+function loteResumen(){const el=document.getElementById("lt-tot");if(!el)return;const V=loteValidas();const tot=V.reduce((a,x)=>a+x.m,0);const cr=V.filter(x=>String(x.r.medio).startsWith("t:")).reduce((a,x)=>a+x.m,0);
+  el.innerHTML=`<div class="row"><div><b>${V.length} ${V.length===1?"gasto":"gastos"} · ${$$(tot)}</b>${cr?`<div class="small muted">${$$(cr)} con tarjeta de crédito</div>`:""}</div><button class="btn" data-act="lote-guardar" style="width:auto;margin:0;padding:12px 18px" ${V.length?"":"disabled"}>Guardar ${V.length||""}</button></div>`}
+function lotePintar(foco){const L=document.getElementById("lt-filas");if(!L)return;L.innerHTML=LOTE.map(loteHtmlFila).join("");loteResumen();if(foco!=null){const e=L.querySelector(`.lt-fila[data-i="${foco}"] [data-k=monto]`);if(e)e.focus()}}
+function abrirLote(){let borr=null;try{borr=JSON.parse(localStorage.getItem(LOTE_KEY)||"null")}catch(e){}
+  if(borr&&Date.now()-borr.t<36*3600e3&&Array.isArray(borr.f)&&borr.f.some(r=>num(r.monto)>0))LOTE=borr.f;else{LOTE=[];let p=null;for(let i=0;i<5;i++){p=loteFila(p);LOTE.push(p)}}
+  abrirModal(`<h2 style="margin:0 0 4px">Varios gastos a la vez</h2><p class="small muted" style="margin:0 0 10px">Llena una fila por gasto. Cada fila nueva copia la fecha, la categoría y el medio de la anterior. Las filas sin monto se ignoran.</p>
+    <details style="margin:0 0 10px"><summary class="small" style="cursor:pointer;color:var(--brand2)">📋 Pegar desde Excel, notas o WhatsApp</summary><textarea id="lt-pegar" rows="4" placeholder="Una línea por gasto, por ejemplo:&#10;12/12  25000  almuerzo&#10;13/12  8.500  café  Trabajo&#10;2026-12-14	60000	Uber	Transporte" style="margin-top:6px"></textarea><button class="mini" data-act="lote-pegar" style="margin-top:6px">Convertir en filas</button></details>
+    <div class="lt-cab"><span>Fecha</span><span>Monto</span><span>Categoría</span><span>Subcategoría</span><span>Cómo pagaste</span><span>Nota</span></div>
+    <div id="lt-filas"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="lote-mas" data-n="1">＋ Fila</button><button class="mini" data-act="lote-mas" data-n="5">＋ 5 filas</button><button class="mini" data-act="lote-limpiar" style="margin-left:auto">Vaciar</button></div>
+    <div class="lt-tot" id="lt-tot"></div><button class="btn sec" data-act="cerrar">Cerrar (lo escrito queda guardado)</button>`);
+  document.getElementById("sheet").classList.add("ancho");_modalTipo="lote";lotePintar(0)}
+/* pegar: fecha (dd/mm, dd/mm/aaaa o aaaa-mm-dd), monto, y el resto: categoría/subcategoría si coincide, si no, nota */
+function loteParsear(txt){const out=[];const y=hoy().slice(0,4);const cats=[...S.config.semanales.map(c=>c.n),...S.config.categorias.map(c=>c.n)];
+  for(const lin of String(txt||"").split(/\r?\n/)){const l=lin.trim();if(!l)continue;let parts=l.split(/\t|;|\s{2,}/).map(x=>x.trim()).filter(Boolean);if(parts.length<2)parts=l.split(/\s+/);
+    const r=loteFila(out[out.length-1]||{fecha:hoy()});r.medio="debito";r.cuotas=1;r.sub="";const resto=[];
+    for(const x of parts){let m;
+      if(!r._f&&(m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))){r.fecha=`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;r._f=1;continue}
+      if(!r._f&&(m=x.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?$/))){const yy=m[3]?(m[3].length===2?"20"+m[3]:m[3]):y;r.fecha=`${yy}-${pad(+m[2])}-${pad(+m[1])}`;r._f=1;continue}
+      if(!r._m&&/^\$?\s*\d[\d.,]*\s*(k|mil)?$/i.test(x)&&num(x.replace(/k|mil/i,""))>=100||(!r._m&&/^\$?\s*\d+\s*(k|mil)$/i.test(x))){let v=num(x.replace(/\s*(k|mil)$/i,""));if(/(k|mil)$/i.test(x))v*=1000;r.monto=String(Math.round(v));r._m=1;continue}
+      resto.push(x)}
+    if(!r._m)continue;
+    {let j=resto.join(" ");const nj=normTx(j);const d=[...S.deudas].sort((a,b)=>b.n.length-a.n.length).find(d=>nj.includes(normTx(d.n)));if(d){r.medio="t:"+d.id;const re=new RegExp(d.n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i");j=j.replace(re," ").trim();resto.splice(0,resto.length,...j.split(/\s+/).filter(Boolean))}}
+    const nr=[];for(const x of resto){const n=normTx(x);const c=cats.find(c=>normTx(c)===n);if(c){r.cat=c;r._c=1;continue}
+      let hit=null;for(const c of cats){const sb=subsDe(c).find(z=>normTx(z)===n);if(sb){hit=[c,sb];break}}if(hit){r.cat=hit[0];r.sub=hit[1];r._c=1;continue}
+      const d=S.deudas.find(d=>normTx(d.n)===n);if(d){r.medio="t:"+d.id;continue}if(/^efectivo$/i.test(n)){r.medio="efectivo";continue}if(/^(debito|débito)$/i.test(x)){r.medio="debito";continue}
+      nr.push(x)}
+    r.nota=nr.join(" ");
+    if(!r._c&&r.nota){const g=[...S.gastos].reverse().find(g=>g.nota&&normTx(g.nota)===normTx(r.nota));if(g){r.cat=g.cat;r.sub=g.sub||""}}
+    delete r._f;delete r._m;delete r._c;out.push(r)}
+  return out}
+function loteGuardar(){const V=loteValidas();if(!V.length)return toast("Escribe al menos un monto");
+  const malas=V.filter(x=>!x.r.cat||!x.r.fecha||x.r.fecha>hoy());if(malas.length){document.querySelectorAll(".lt-fila").forEach(f=>f.classList.toggle("err",malas.some(x=>x.i===+f.dataset.i)));sonUI("error");return toast("Revisa las filas marcadas: falta categoría o la fecha es futura")}
+  const alto=V.find(x=>x.m>20000000);if(alto&&montoRaro(alto.m,"lote"))return;
+  const L0=proyeccion().libreEn;let n=0,cr=0,t0=Date.now();
+  for(const {r,m} of V){delete r._t;const g={id:uid(),ts:t0+(n++),fecha:r.fecha,cat:r.cat,monto:m,medio:String(r.medio).startsWith("t:")?"credito":r.medio,nota:(r.nota||"").trim()};if(r.sub)g.sub=r.sub;
+    if(g.medio==="credito"){g.deuda=String(r.medio).slice(2);g.cuotas=Math.max(1,Math.round(num(r.cuotas)||1));cr+=m}S.gastos.push(g)}
+  loteBorrar();LOTE=null;cerrarModal();guardar();sonUI("exito");
+  const tot=V.reduce((a,x)=>a+x.m,0);let msg=`${V.length} gastos guardados · ${$$(tot)}`;
+  if(cr){const L1=proyeccion().libreEn;msg+=`. ${$$(cr)} fueron con tarjeta`;if(L0&&L1){const dm=(L1.y-L0.y)*12+(L1.m-L0.m);if(dm>0)msg+=`: tu fecha libre pasa a ${mesNombre(L1.y,L1.m)}`}}
+  toast(msg,6000)}
+document.addEventListener("input",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE)return;const r=LOTE[+f.dataset.i];if(!r)return;r[el.dataset.k]=el.value;if(el.dataset.k==="monto")loteResumen();loteGuardarBorr()});
+document.addEventListener("change",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE)return;const i=+f.dataset.i,r=LOTE[i];if(!r)return;r[el.dataset.k]=el.value;
+  if(el.dataset.k==="cat"){r.sub="";f.querySelector("[data-k=sub]").innerHTML=loteSubs(r.cat,"")}
+  if(["fecha","cat","medio"].includes(el.dataset.k)){r._t=1;let ch=false;for(let j=i+1;j<LOTE.length;j++){const q=LOTE[j];if(num(q.monto)>0||q._t)break;q[el.dataset.k]=r[el.dataset.k];if(el.dataset.k==="cat")q.sub="";if(el.dataset.k==="medio")q.cuotas=1;ch=true}
+    if(ch){const foc=document.activeElement;for(let j=i+1;j<LOTE.length;j++){const fj=document.querySelector(`.lt-fila[data-i="${j}"]`);if(fj)fj.outerHTML=loteHtmlFila(LOTE[j],j)}}}
+  if(el.dataset.k==="medio"){const tiene=!!f.querySelector("[data-k=cuotas]");const quiere=String(r.medio).startsWith("t:");if(tiene!==quiere)f.outerHTML=loteHtmlFila(r,i)}
+  if(el.dataset.k==="monto"){const v=num(el.value);if(v>0){r.monto=String(Math.round(v));el.value=r.monto}}
+  f.classList.remove("err");loteResumen();loteGuardarBorr()});
+document.addEventListener("keydown",e=>{const el=e.target;if(e.key!=="Enter"||!el||!el.closest||!el.closest(".lt-fila")||!LOTE)return;e.preventDefault();const i=+el.closest(".lt-fila").dataset.i;
+  if(i>=LOTE.length-1){LOTE.push(loteFila(LOTE[LOTE.length-1]));lotePintar(i+1)}else{const x=document.querySelector(`.lt-fila[data-i="${i+1}"] [data-k=monto]`);if(x)x.focus()}loteGuardarBorr()});
 function guardarRegistro(){
   const v=id=>document.getElementById(id)?.value;
   const monto=num(v("r-monto"));if(monto<=0){toast("Escribe el monto");return}if(regTipo==="gasto"&&(String(v("r-cat")).startsWith("__")||String(v("r-sub")).startsWith("__"))){toast("Termina de crear la categoría o cancela");return}if(regTipo!=="ingreso"&&montoRaro(monto,"r"))return;
@@ -1361,7 +1437,7 @@ function vSemana(){
   }
   if(W.auto){const og=W.gs.filter(x=>!esSemanal(x.cat)).reduce((a,x)=>a+x.monto,0);if(og>0)h+=`<div><div class="row small"><span><b>Ocasionales</b></span><span class="num">${$$(og)}</span></div><div class="small muted">También salen de lo de esta semana</div></div>`}
   h+=`</div><p class="small muted" style="margin:10px 0 0">${modoAuto()?"Cada lunes se vuelve a repartir lo que te queda del mes. Si una semana gastas menos, las siguientes reciben más.":"El presupuesto se reinicia cada lunes. Lo que no gastes en la semana queda disponible en tu mes."}</p></div>`;
-  h+=`<div class="tag">Gastos de la semana</div><div class="card list">`;
+  h+=`<div class="row" style="align-items:center"><div class="tag">Gastos de la semana</div><button class="mini" data-act="lote-abrir">📋 Varios a la vez</button></div><div class="card list">`;
   if(!W.gs.length)h+=`<div class="muted small">Sin gastos anotados esta semana.</div>`;
   for(const g of [...W.gs].sort((a,b)=>(b.ts||0)-(a.ts||0))) h+=`<div class="row editable" data-act="editar-gasto" data-id="${g.id}"><div><b>${etiquetaGasto(g)}</b> ${g.medio==="credito"?'<span class="pill bad">crédito</span>':""}${g.fe?' <span class="pill">🧾</span>':""}${g.foto?' <span class="pill">📷</span>':""}<div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="del-gasto" data-id="${g.id}">Borrar</button></div></div>`;
   h+=`</div>`;
@@ -1590,7 +1666,7 @@ function lista(k){
 }
 
 /* ===================== Acciones ===================== */
-function abrirModal(html){_modalTipo=null;try{olvidarCampos(idsEn(document.getElementById("sheet")))}catch(e){}document.getElementById("sheet").innerHTML=html;document.getElementById("modal").classList.add("show")}
+function abrirModal(html){_modalTipo=null;document.getElementById("sheet").classList.remove("ancho");try{olvidarCampos(idsEn(document.getElementById("sheet")))}catch(e){}document.getElementById("sheet").innerHTML=html;document.getElementById("modal").classList.add("show")}
 function cerrarModal(){document.getElementById("modal").classList.remove("show")}
 document.addEventListener("change",e=>{const _t=e.target;if(_t&&["r-cat","r-sub","eg-cat","eg-sub"].includes(_t.id)){if(_t.value==="__nueva__"||_t.value==="__nsub__"){mostrarCrear(_t);return}document.getElementById("crear-"+_t.id)?.remove();_t.dataset.prev=_t.value}
   if(_t&&/^mt-/.test(_t.id||"")){leerFormMeta();const c=document.getElementById("mt-calc");if(c)c.innerHTML=calcMetaTxt()}
@@ -1722,6 +1798,13 @@ document.addEventListener("click",async e=>{
     case "reg-medio": regMedio=a.dataset.m;refrescarRegistro();break;
     case "reg-ah": regAh=a.dataset.m;refrescarRegistro();break;
     case "guardar-registro": guardarRegistro();break;
+    case "lote-abrir": abrirLote();break;
+    case "lote-mas":{const n=+a.dataset.n||1;const st=LOTE.length;for(let i=0;i<n;i++)LOTE.push(loteFila(LOTE[LOTE.length-1]));lotePintar(st);loteGuardarBorr();break}
+    case "lote-dup":{const i=+a.dataset.i;const c=Object.assign({},LOTE[i]);LOTE.splice(i+1,0,c);lotePintar(i+1);loteGuardarBorr();break}
+    case "lote-del":{const i=+a.dataset.i;LOTE.splice(i,1);if(!LOTE.length)LOTE.push(loteFila());lotePintar();loteGuardarBorr();break}
+    case "lote-limpiar":{LOTE=[];let p=null;for(let i=0;i<5;i++){p=loteFila(null);LOTE.push(p)}loteBorrar();lotePintar(0);break}
+    case "lote-pegar":{const R=loteParsear(document.getElementById("lt-pegar").value);if(!R.length){sonUI("error");return toast("No encontré montos en lo pegado")}LOTE=LOTE.filter(r=>num(r.monto)>0).concat(R);document.getElementById("lt-pegar").value="";lotePintar();loteGuardarBorr();toast(`${R.length} filas agregadas: revísalas y guarda`);break}
+    case "lote-guardar": loteGuardar();break;
     case "ir-editar":{if(tab!=="mas")tabPrev=tab;tab="mas";ajuste=({"ed-fijos":"fijos","ed-ingresos":"ingresos","ed-cats":"categorias"})[a.dataset.sec]||null;window.scrollTo(0,0);render();break}
     case "gr-tip": toast(a.dataset.t,2600);break;
     case "reg-mp": regMp=a.dataset.m;document.querySelectorAll('[data-act="reg-mp"]').forEach(b=>b.classList.toggle("on",b===a));break;
