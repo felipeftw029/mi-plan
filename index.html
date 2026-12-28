@@ -945,7 +945,7 @@ function presupuestoAuto(ini){
   const dispIni=DM.disp+gastSem;const pend=pendientesMes(mk);
   const diasRest=Math.max(1,diasEntre(desde,finM)+1);const finSem=new Date(lun);finSem.setDate(finSem.getDate()+6);
   const diasSem=Math.min(diasEntre(desde,hoy(finSem))+1,diasRest);
-  const libre=Math.max(0,dispIni-pend.total);
+  const libre=Math.max(0,dispIni-pend.total);const deficit=Math.max(0,pend.total-dispIni);
   const parte=libre*diasSem/diasRest;
   const diasSigMes=Math.max(0,diasEntre(finM,hoy(finSem)));
   let sig=diasSigMes*totalSemanal(mesSig(mk))/7;
@@ -958,7 +958,9 @@ function presupuestoAuto(ini){
       sig=libre2*diasSigMes/dias2;
     }
   }
-  return {valor:Math.round(parte+sig),libre,pend,diasRest,diasSem,sig,desde,aj:!!aj,cut};
+  /* si este mes ya está en rojo, ese faltante se cubre con la plata del mes siguiente: no se puede volver a gastar */
+  const sig0=sig;if(deficit>0)sig=Math.max(0,sig-deficit);
+  return {valor:Math.round(parte+sig),libre,pend,diasRest,diasSem,sig,sig0,deficit,desde,aj:!!aj,cut};
 }
 function semanaInfo(off=0){
   const base=parseD(lunes());base.setDate(base.getDate()+7*off);
@@ -1097,7 +1099,7 @@ function vInicio(){
   const now=new Date();const dia=now.getDate();
   const r=racha();
   const libre=P.libreEn?mesNombre(P.libreEn.y,P.libreEn.m):"más de 10 años";
-  let h=avisoRespaldo()+avisosMes()+avisoArmarPresupuesto()+avisoPlanificar();
+  let h=avisoRespaldo()+avisoDuplicados()+avisosMes()+avisoArmarPresupuesto()+avisoPlanificar();
   const mkH0=mkHoy();const DM=dispMes(mkH0);const W=semanaInfo(0);
   h+=`<div data-sec="plata">`;
   h+=`<div class="card"><h2>Tu plata hoy</h2>
@@ -1306,8 +1308,13 @@ function loteGuardarBorr(){try{localStorage.setItem(LOTE_KEY,JSON.stringify({t:D
 function loteBorrar(){try{localStorage.removeItem(LOTE_KEY)}catch(e){}}
 function loteMedios(sel){return [["debito","Débito"],["efectivo","Efectivo"]].map(([v,n])=>`<option value="${v}" ${sel===v?"selected":""}>${n}</option>`).join("")+S.deudas.map(d=>`<option value="t:${d.id}" ${sel==="t:"+d.id?"selected":""}>💳 ${esc(d.n)}</option>`).join("")}
 function loteCats(sel){const sem=S.config.semanales.map(c=>c.n),oc=S.config.categorias.map(c=>c.n);const all=[...sem,...oc];if(sel&&!all.includes(sel))all.push(sel);
-  return `<optgroup label="Día a día">${sem.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup><optgroup label="Ocasionales">${oc.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup>${all.length>sem.length+oc.length?`<option selected>${esc(sel)}</option>`:""}`}
-function loteSubs(cat,sel){return `<option value="">Subcat. (ninguna)</option>`+subsDe(cat).map(x=>`<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("")}
+  return `<optgroup label="Día a día">${sem.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup><optgroup label="Ocasionales">${oc.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("")}</optgroup>${all.length>sem.length+oc.length?`<option selected>${esc(sel)}</option>`:""}<option value="__nueva__">＋ Nueva categoría…</option>`}
+function loteSubs(cat,sel){return `<option value="">Subcat. (ninguna)</option>`+subsDe(cat).map(x=>`<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("")+`<option value="__nsub__">＋ Nueva subcategoría…</option>`}
+function loteCrearCaja(f,i,tipo){document.getElementById("lt-crear")?.remove();const r=LOTE[i];
+  f.insertAdjacentHTML("afterend",`<div class="crear" id="lt-crear" data-i="${i}" data-tipo="${tipo}" style="padding:10px 0;border-bottom:1px solid var(--line)"><label style="margin-top:0">${tipo==="cat"?"Nueva categoría":`Nueva subcategoría de ${esc(r.cat)}`}</label><input id="lt-crear-n" placeholder="${tipo==="cat"?"Ej. Educación":"Ej. Almuerzos"}" maxlength="40" style="margin:0">
+    ${tipo==="cat"?`<div class="seg" style="margin-top:6px"><button data-act="lt-crear-tipo" data-t="semanal" class="on">Del día a día</button><button data-act="lt-crear-tipo" data-t="ocasional">Ocasional</button></div>`:""}
+    <div class="grid2" style="margin-top:6px"><button class="btn sec" style="margin:0" data-act="lt-crear-no">Cancelar</button><button class="btn" style="margin:0" data-act="lt-crear-si">Crear</button></div></div>`);
+  setTimeout(()=>document.getElementById("lt-crear-n")?.focus(),40)}
 function loteHtmlFila(r,i){const tarj=String(r.medio).startsWith("t:");
   return `<div class="lt-fila" data-i="${i}"><input class="lt-f" type="date" data-k="fecha" value="${esc(r.fecha)}" max="${hoy()}"><input class="lt-m" data-k="monto" inputmode="numeric" placeholder="Monto" value="${esc(r.monto)}">
     <select class="lt-c" data-k="cat">${loteCats(r.cat)}</select><select class="lt-s" data-k="sub">${loteSubs(r.cat,r.sub)}</select>
@@ -1315,7 +1322,10 @@ function loteHtmlFila(r,i){const tarj=String(r.medio).startsWith("t:");
     <div class="lt-n"><input data-k="nota" placeholder="Nota" value="${esc(r.nota)}"><button data-act="lote-dup" data-i="${i}" title="Duplicar fila">⧉</button><button data-act="lote-del" data-i="${i}" title="Quitar fila">✕</button></div></div>`}
 function loteValidas(){return LOTE.map((r,i)=>({r,i,m:num(r.monto)})).filter(x=>x.m>0)}
 function loteResumen(){const el=document.getElementById("lt-tot");if(!el)return;const V=loteValidas();const tot=V.reduce((a,x)=>a+x.m,0);const cr=V.filter(x=>String(x.r.medio).startsWith("t:")).reduce((a,x)=>a+x.m,0);
-  el.innerHTML=`<div class="row"><div><b>${V.length} ${V.length===1?"gasto":"gastos"} · ${$$(tot)}</b>${cr?`<div class="small muted">${$$(cr)} con tarjeta de crédito</div>`:""}</div><button class="btn" data-act="lote-guardar" style="width:auto;margin:0;padding:12px 18px" ${V.length?"":"disabled"}>Guardar ${V.length||""}</button></div>`}
+  if(!el.querySelector("[data-act=lote-guardar]"))el.innerHTML=`<div class="row"><div><b class="lt-n1"></b><div class="small muted lt-n2"></div></div><button class="btn" data-act="lote-guardar" style="width:auto;margin:0;padding:12px 18px"></button></div>`;
+  /* solo se cambia el texto: si se reemplazara el botón, el toque que cierra el teclado se perdería */
+  el.querySelector(".lt-n1").textContent=`${V.length} ${V.length===1?"gasto":"gastos"} · ${$$(tot)}`;el.querySelector(".lt-n2").textContent=cr?`${$$(cr)} con tarjeta de crédito`:"";
+  const bt=el.querySelector("[data-act=lote-guardar]");bt.disabled=!V.length;bt.textContent=`Guardar ${V.length||""}`.trim()}
 function lotePintar(foco){const L=document.getElementById("lt-filas");if(!L)return;L.innerHTML=LOTE.map(loteHtmlFila).join("");loteResumen();if(foco!=null){const e=L.querySelector(`.lt-fila[data-i="${foco}"] [data-k=monto]`);if(e)e.focus()}}
 function abrirLote(){let borr=null;try{borr=JSON.parse(localStorage.getItem(LOTE_KEY)||"null")}catch(e){}
   if(borr&&Date.now()-borr.t<36*3600e3&&Array.isArray(borr.f)&&borr.f.some(r=>num(r.monto)>0))LOTE=borr.f;else{LOTE=[];let p=null;for(let i=0;i<5;i++){p=loteFila(p);LOTE.push(p)}}
@@ -1348,22 +1358,31 @@ function loteParsear(txt){const out=[];const y=hoy().slice(0,4);const cats=[...S
 function loteGuardar(){const V=loteValidas();if(!V.length)return toast("Escribe al menos un monto");
   const malas=V.filter(x=>!x.r.cat||!x.r.fecha||x.r.fecha>hoy());if(malas.length){document.querySelectorAll(".lt-fila").forEach(f=>f.classList.toggle("err",malas.some(x=>x.i===+f.dataset.i)));sonUI("error");return toast("Revisa las filas marcadas: falta categoría o la fecha es futura")}
   const alto=V.find(x=>x.m>20000000);if(alto&&montoRaro(alto.m,"lote"))return;
+  {const cand=x=>({id:"lt"+x.i,fecha:x.r.fecha,cat:x.r.cat,monto:x.m,medio:String(x.r.medio).startsWith("t:")?"credito":x.r.medio,nota:x.r.nota||""});
+   const rep=V.filter(x=>{const c=cand(x);return S.gastos.some(g=>pareceRepetido(c,g))||V.some(y=>y.i<x.i&&pareceRepetido(c,cand(y)))});
+   const firma=rep.map(x=>x.i).join(",");
+   if(rep.length&&loteGuardar._ok!==firma){loteGuardar._ok=firma;document.querySelectorAll(".lt-fila").forEach(f=>{const r=rep.some(x=>x.i===+f.dataset.i);f.classList.toggle("err",r);f.title=r?"Parece repetido":""});sonUI("error");
+     return toast(`${rep.length===1?"1 fila parece":rep.length+" filas parecen"} ya anotada${rep.length===1?"":"s"} (mismo monto, categoría y fecha). Quítala${rep.length===1?"":"s"} con ✕, o toca Guardar otra vez para guardar igual.`,7000)}
+   loteGuardar._ok=null}
   const L0=proyeccion().libreEn;let n=0,cr=0,t0=Date.now();
   for(const {r,m} of V){delete r._t;const g={id:uid(),ts:t0+(n++),fecha:r.fecha,cat:r.cat,monto:m,medio:String(r.medio).startsWith("t:")?"credito":r.medio,nota:(r.nota||"").trim()};if(r.sub)g.sub=r.sub;
     if(g.medio==="credito"){g.deuda=String(r.medio).slice(2);g.cuotas=Math.max(1,Math.round(num(r.cuotas)||1));cr+=m}S.gastos.push(g)}
   loteBorrar();LOTE=null;cerrarModal();guardar();sonUI("exito");
-  const tot=V.reduce((a,x)=>a+x.m,0);let msg=`${V.length} gastos guardados · ${$$(tot)}`;
+  const tot=V.reduce((a,x)=>a+x.m,0);let msg=`${V.length} ${V.length===1?"gasto guardado":"gastos guardados"} · ${$$(tot)}`;
   if(cr){const L1=proyeccion().libreEn;msg+=`. ${$$(cr)} fueron con tarjeta`;if(L0&&L1){const dm=(L1.y-L0.y)*12+(L1.m-L0.m);if(dm>0)msg+=`: tu fecha libre pasa a ${mesNombre(L1.y,L1.m)}`}}
-  toast(msg,6000)}
-document.addEventListener("input",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE)return;const r=LOTE[+f.dataset.i];if(!r)return;r[el.dataset.k]=el.value;if(el.dataset.k==="monto")loteResumen();loteGuardarBorr()});
-document.addEventListener("change",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE)return;const i=+f.dataset.i,r=LOTE[i];if(!r)return;r[el.dataset.k]=el.value;
+  const oc=V.filter(x=>!esSemanal(x.r.cat)&&!String(x.r.medio).startsWith("t:")).length;if(oc)msg+=`. ${oc} ${oc===1?"es ocasional y aparece":"son ocasionales y aparecen"} en Mes y en la lista de su semana`;
+  toast(msg,7000)}
+document.addEventListener("input",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE||el.tagName==="SELECT")return;const r=LOTE[+f.dataset.i];if(!r)return;r[el.dataset.k]=el.value;if(el.dataset.k==="monto")loteResumen();loteGuardarBorr()});
+document.addEventListener("change",e=>{const el=e.target;const f=el&&el.closest&&el.closest(".lt-fila");if(!f||!LOTE)return;const i=+f.dataset.i,r=LOTE[i];if(!r)return;
+  if(el.value==="__nueva__"||el.value==="__nsub__"){el.value=el.dataset.k==="cat"?r.cat:(r.sub||"");loteCrearCaja(f,i,el.dataset.k==="cat"?"cat":"sub");return}
+  r[el.dataset.k]=el.value;
   if(el.dataset.k==="cat"){r.sub="";f.querySelector("[data-k=sub]").innerHTML=loteSubs(r.cat,"")}
   if(["fecha","cat","medio"].includes(el.dataset.k)){r._t=1;let ch=false;for(let j=i+1;j<LOTE.length;j++){const q=LOTE[j];if(num(q.monto)>0||q._t)break;q[el.dataset.k]=r[el.dataset.k];if(el.dataset.k==="cat")q.sub="";if(el.dataset.k==="medio")q.cuotas=1;ch=true}
     if(ch){const foc=document.activeElement;for(let j=i+1;j<LOTE.length;j++){const fj=document.querySelector(`.lt-fila[data-i="${j}"]`);if(fj)fj.outerHTML=loteHtmlFila(LOTE[j],j)}}}
   if(el.dataset.k==="medio"){const tiene=!!f.querySelector("[data-k=cuotas]");const quiere=String(r.medio).startsWith("t:");if(tiene!==quiere)f.outerHTML=loteHtmlFila(r,i)}
   if(el.dataset.k==="monto"){const v=num(el.value);if(v>0){r.monto=String(Math.round(v));el.value=r.monto}}
   f.classList.remove("err");loteResumen();loteGuardarBorr()});
-document.addEventListener("keydown",e=>{const el=e.target;if(e.key!=="Enter"||!el||!el.closest||!el.closest(".lt-fila")||!LOTE)return;e.preventDefault();const i=+el.closest(".lt-fila").dataset.i;
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="lt-crear-n"){e.preventDefault();document.querySelector("[data-act=lt-crear-si]")?.click();return}const el=e.target;if(e.key!=="Enter"||!el||!el.closest||!el.closest(".lt-fila")||!LOTE)return;e.preventDefault();const i=+el.closest(".lt-fila").dataset.i;
   if(i>=LOTE.length-1){LOTE.push(loteFila(LOTE[LOTE.length-1]));lotePintar(i+1)}else{const x=document.querySelector(`.lt-fila[data-i="${i+1}"] [data-k=monto]`);if(x)x.focus()}loteGuardarBorr()});
 function guardarRegistro(){
   const v=id=>document.getElementById(id)?.value;
@@ -1406,7 +1425,7 @@ function vSemana(){
     ${semOffset===0&&W.queda>0?`<div class="small muted">≈ ${$$(W.queda/W.diasRest)} por día · ${W.diasRest} ${W.diasRest===1?"día":"días"} hasta el domingo</div>${(()=>{const m=porDiaMes(mkHoy());if(!m||Math.abs(m.dia-W.queda/W.diasRest)<1000)return "";return `<div class="small muted" style="margin-top:2px">${m.dia<W.queda/W.diasRest?`Esta semana tienes más por día porque llevas gastado menos de lo previsto. Para el resto del mes el promedio es ≈ ${$$(m.dia)} por día: si gastas los ${$$(W.queda/W.diasRest)} diarios, las próximas semanas tendrán menos.`:`Esta semana tienes menos por día porque ya gastaste más de lo previsto. El promedio para el resto del mes es ≈ ${$$(m.dia)} por día.`}</div>`})()}`:""}</div>
     <div class="bar ${pct>100?"bad":pct>80?"warn":""}"><i style="width:${Math.min(100,pct)}%"></i></div>
     <div class="row small muted" style="margin-top:4px"><span>Gastado ${$$(W.gastado)}</span><span>Presupuesto ${$$(W.pres)}</span></div>
-    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el "+(+W.auto.desde.slice(8))+" de "+nomMes(W.auto.desde.slice(0,7))+(+W.auto.desde.slice(8)>1?", día en que empezó el mes con tu sueldo":""):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
+    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el "+(+W.auto.desde.slice(8))+" de "+nomMes(W.auto.desde.slice(0,7))+(+W.auto.desde.slice(8)>1?", día en que empezó el mes con tu sueldo":""):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.deficit>0?`. Ojo: este mes vas ${$$(W.auto.deficit)} en rojo, y ese faltante sale de la plata del mes siguiente${W.auto.sig0>0?` (de los ${$$(W.auto.sig0)} que le tocaban a esta semana quedan ${$$(W.auto.sig)})`:""}. Si ya cuadraste con tu banco y no coincide, revisa gastos repetidos o usa "Ajustar a lo que tengo"`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
   if(W.tCred>0)h+=`<div class="note bad" style="margin:0 0 12px"><b>Con tarjeta de crédito esta semana: ${$$(W.tCred)}</b><br>No se resta de tu semana ni de tu mes: la cuota se paga el mes siguiente con la plata de ese mes, antes del abono extra a tus deudas.</div>`;
   if(semOffset===0)h+=consejoSemana(W);
@@ -1438,8 +1457,9 @@ function vSemana(){
   if(W.auto){const og=W.gs.filter(x=>!esSemanal(x.cat)).reduce((a,x)=>a+x.monto,0);if(og>0)h+=`<div><div class="row small"><span><b>Ocasionales</b></span><span class="num">${$$(og)}</span></div><div class="small muted">También salen de lo de esta semana</div></div>`}
   h+=`</div><p class="small muted" style="margin:10px 0 0">${modoAuto()?"Cada lunes se vuelve a repartir lo que te queda del mes. Si una semana gastas menos, las siguientes reciben más.":"El presupuesto se reinicia cada lunes. Lo que no gastes en la semana queda disponible en tu mes."}</p></div>`;
   h+=`<div class="row" style="align-items:center"><div class="tag">Gastos de la semana</div><button class="mini" data-act="lote-abrir">📋 Varios a la vez</button></div><div class="card list">`;
-  if(!W.gs.length)h+=`<div class="muted small">Sin gastos anotados esta semana.</div>`;
-  for(const g of [...W.gs].sort((a,b)=>(b.ts||0)-(a.ts||0))) h+=`<div class="row editable" data-act="editar-gasto" data-id="${g.id}"><div><b>${etiquetaGasto(g)}</b> ${g.medio==="credito"?'<span class="pill bad">crédito</span>':""}${g.fe?' <span class="pill">🧾</span>':""}${g.foto?' <span class="pill">📷</span>':""}<div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="del-gasto" data-id="${g.id}">Borrar</button></div></div>`;
+  const ids=new Set(W.gs.map(g=>g.id));const todos=S.gastos.filter(g=>g.fecha>=W.ini&&g.fecha<=W.fin&&!g.ajuste);
+  if(!todos.length)h+=`<div class="muted small">Sin gastos anotados esta semana.</div>`;
+  for(const g of [...todos].sort((a,b)=>(b.fecha>a.fecha?1:b.fecha<a.fecha?-1:(b.ts||0)-(a.ts||0)))) h+=`<div class="row editable" data-act="editar-gasto" data-id="${g.id}"><div><b>${etiquetaGasto(g)}</b> ${g.medio==="credito"?'<span class="pill bad">crédito</span>':""}${!ids.has(g.id)&&g.medio!=="credito"?'<span class="pill">ocasional · va en Mes</span>':""}${g.fe?' <span class="pill">🧾</span>':""}${g.foto?' <span class="pill">📷</span>':""}<div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="del-gasto" data-id="${g.id}">Borrar</button></div></div>`;
   h+=`</div>`;
   return h;
 }
@@ -1805,6 +1825,13 @@ document.addEventListener("click",async e=>{
     case "lote-limpiar":{LOTE=[];let p=null;for(let i=0;i<5;i++){p=loteFila(null);LOTE.push(p)}loteBorrar();lotePintar(0);break}
     case "lote-pegar":{const R=loteParsear(document.getElementById("lt-pegar").value);if(!R.length){sonUI("error");return toast("No encontré montos en lo pegado")}LOTE=LOTE.filter(r=>num(r.monto)>0).concat(R);document.getElementById("lt-pegar").value="";lotePintar();loteGuardarBorr();toast(`${R.length} filas agregadas: revísalas y guarda`);break}
     case "lote-guardar": loteGuardar();break;
+    case "lt-crear-tipo": a.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===a));break;
+    case "lt-crear-no": document.getElementById("lt-crear")?.remove();break;
+    case "lt-crear-si":{const box=document.getElementById("lt-crear");if(!box)break;const i=+box.dataset.i,r=LOTE[i];const nm=document.getElementById("lt-crear-n").value;
+      if(box.dataset.tipo==="cat"){const t=box.querySelector("[data-act=lt-crear-tipo].on")?.dataset.t||"semanal";const n=crearCategoria(nm,t);if(!n)break;r.cat=n;r.sub="";r._t=1;
+        for(let j=i+1;j<LOTE.length;j++){const q=LOTE[j];if(num(q.monto)>0||q._t)break;q.cat=n;q.sub=""}}
+      else{const n=crearSub(r.cat,nm);if(!n)break;r.sub=n}
+      box.remove();lotePintar();loteGuardarBorr();sonUI("ok");const fm=document.querySelector(`.lt-fila[data-i="${i}"] [data-k=monto]`);if(fm&&!num(r.monto))fm.focus();break}
     case "ir-editar":{if(tab!=="mas")tabPrev=tab;tab="mas";ajuste=({"ed-fijos":"fijos","ed-ingresos":"ingresos","ed-cats":"categorias"})[a.dataset.sec]||null;window.scrollTo(0,0);render();break}
     case "gr-tip": toast(a.dataset.t,2600);break;
     case "reg-mp": regMp=a.dataset.m;document.querySelectorAll('[data-act="reg-mp"]').forEach(b=>b.classList.toggle("on",b===a));break;
@@ -1883,6 +1910,9 @@ document.addEventListener("click",async e=>{
       const dif=E.nuevo-E.antes;guardar();toast(Math.abs(dif)<1000?"Saldo actualizado ✓ (coincidía)":`Saldo actualizado ✓ ${dif>0?"El banco cobró "+$$(dif)+" más de lo estimado":"Quedó "+$$(-dif)+" por debajo de lo estimado"}`,4000);break}
     case "sem": semOffset=Math.min(0,semOffset+Number(a.dataset.d));render();break;
     case "add-gasto":{const m=num(val("g-monto"));if(m<=0)return toast("Escribe el monto");const g={id:uid(),ts:Date.now(),fecha:val("g-fecha")||hoy(),cat:val("g-cat"),monto:m,medio,nota:val("g-nota")||""};let L0=null;if(medio==="credito"){g.deuda=val("g-deuda");g.cuotas=1;L0=proyeccion().libreEn}S.gastos.push(g);medio="debito";guardar();if(g.medio==="credito")avisoCredito(g,L0);else{toast("Gasto guardado ✓");setTimeout(()=>popTrasGasto(g),700)}break}
+    case "dup-abrir": abrirDuplicados();break;
+    case "dup-borrar":{const id=a.dataset.id;const g0=S.gastos.find(x=>x.id===id);if(g0&&g0.foto)FOTOS.borrar(g0.foto);marcarBorrado(id);S.gastos=S.gastos.filter(g=>g.id!==id);guardar();sonUI("atras");toast("Gasto repetido borrado");abrirDuplicados();break}
+    case "dup-ok":{S.config.dupOk=S.config.dupOk||{};S.config.dupOk[a.dataset.k]=1;guardar();sonUI("tap");abrirDuplicados();break}
     case "del-gasto":{const g0=S.gastos.find(x=>x.id===a.dataset.id);if(g0&&g0.foto)FOTOS.borrar(g0.foto)} marcarBorrado(a.dataset.id);S.gastos=S.gastos.filter(g=>g.id!==a.dataset.id);guardar();toast("Gasto borrado");break;
     case "add-espera":{const it=(val("e-item")||"").trim();if(!it)return toast("¿Qué quieres comprar?");S.espera.push({id:uid(),creado:Date.now(),item:it,precio:num(val("e-precio")),estado:"esperando"});guardar();toast("En espera. Vuelve en 48 horas.");break}
     case "descartar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="descartado";x.cerrado=hoy()}guardar();if(cel().espera&&x){celebrar("normal","¡Decisión ganadora!",$$(x.precio)+" que siguen en tu bolsillo");break}toast("¡Bien! "+$$(x?.precio)+" que no salen de tu bolsillo.");break}
@@ -2823,6 +2853,17 @@ function chipsSub(cat,sel,act,id){
   if(!subs.length&&!add)return `<div id="${id}"></div>`;
   return `<div class="chips sub" id="${id}">${subs.map(s=>`<button data-act="${act}" data-s="${esc(s)}" class="${s===sel?"on":""}">${esc(s)}</button>`).join("")}${add}</div>`;
 }
+/* ---------- gastos posiblemente repetidos ---------- */
+function claveDup(a,b){return [a.id,b.id].sort().join("|")}
+function pareceRepetido(a,b){if(a.id===b.id||a.ajuste||b.ajuste||num(a.monto)!==num(b.monto)||a.cat!==b.cat)return false;if((a.medio==="credito")!==(b.medio==="credito"))return false;
+  if(Math.abs(diasEntre(a.fecha,b.fecha))>1)return false;const na=normTx(a.nota||""),nb=normTx(b.nota||"");if(na&&nb&&na!==nb)return false;if(a.fijo||b.fijo)return false;return true}
+function posiblesDuplicados(dias){const desde=sumarDias(hoy(),-(dias||60));const ok=(S.config.dupOk||{});const G=S.gastos.filter(g=>g.fecha>=desde&&!g.ajuste).sort((a,b)=>(a.ts||0)-(b.ts||0));const out=[];
+  for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const a=G[i],b=G[j];if(pareceRepetido(a,b)&&!ok[claveDup(a,b)])out.push([a,b])}return out}
+function avisoDuplicados(){const D=posiblesDuplicados();if(!D.length)return "";const t=D.reduce((a,[x,y])=>a+num(y.monto),0);
+  return `<div class="note warn" style="cursor:pointer" data-act="dup-abrir"><b>🔁 ${D.length===1?"Un gasto parece repetido":D.length+" gastos parecen repetidos"}</b> (${$$(t)}). Si lo están, tu disponible sale más bajo de lo real. <u>Revisar</u></div>`}
+function abrirDuplicados(){const D=posiblesDuplicados();if(!D.length){cerrarModal();return toast("No hay gastos repetidos ✓")}
+  abrirModal(`<h2 style="margin:0 0 6px">¿Gastos repetidos?</h2><p class="small muted" style="margin:0 0 10px">Mismo monto, misma categoría y fecha cercana. Borra el que sobre o marca que no es repetido.</p>`+D.map(([a,b])=>{const k=claveDup(a,b);const fila=g=>`<div class="row" style="margin-top:6px"><div><b>${etiquetaGasto(g)}</b><div class="small muted">${g.fecha}${g.nota?" · "+esc(g.nota):""} · ${g.medio==="credito"?"crédito":g.medio}</div></div><div style="text-align:right"><div class="num">${$$(g.monto)}</div><button class="mini" data-act="dup-borrar" data-id="${g.id}">Borrar este</button></div></div>`;
+    return `<div class="card" style="margin:0 0 10px">${fila(a)}${fila(b)}<button class="mini" data-act="dup-ok" data-k="${k}" style="margin-top:8px">No es repetido, son dos gastos</button></div>`}).join("")+`<button class="btn sec" data-act="cerrar">Cerrar</button>`)}
 function etiquetaGasto(g){return esc(g.cat)+(g.sub?` <span class="muted">› ${esc(g.sub)}</span>`:"")}
 /* --- editar un gasto existente --- */
 let egId=null, egMedio="debito";
