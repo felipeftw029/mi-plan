@@ -954,10 +954,11 @@ function presupuestoAuto(ini){
   const libre=Math.max(0,dispIni-pend.total);const deficit=Math.max(0,pend.total-dispIni);
   const parte=libre*diasSem/diasRest;
   const diasSigMes=Math.max(0,diasEntre(finM,hoy(finSem)));
-  let sig=diasSigMes*totalSemanal(mesSig(mk))/7;
+  /* días de esta semana que ya son del mes siguiente: solo tienen plata si ese sueldo ya llegó. Si no, no se cuentan */
+  let sig=0,espera=diasSigMes>0;
   if(diasSigMes>0){
     const mk2=mesSig(mk);const ini2=iniMesFin(mk2);const DM2=dispMes(mk2);
-    if(DM2.algunIngreso){
+    if(DM2.algunIngreso){espera=false;
       const g2=S.gastos.filter(g=>mesItem(g)===mk2&&g.fecha<=hoyS&&g.medio!=="credito"&&!g.ajuste).reduce((a,g)=>a+g.monto,0);
       const libre2=Math.max(0,DM2.disp+g2-pendientesMes(mk2).total);
       const dias2=diasEntre(ini2,finMesFin(mk2))+1;
@@ -966,7 +967,7 @@ function presupuestoAuto(ini){
   }
   /* si este mes ya está en rojo, ese faltante se cubre con la plata del mes siguiente: no se puede volver a gastar */
   const sig0=sig;if(deficit>0)sig=Math.max(0,sig-deficit);
-  return {valor:Math.round(parte+sig),libre,pend,diasRest,diasSem,sig,sig0,deficit,desde,aj:!!aj,cut};
+  return {valor:Math.round(parte+sig),libre,pend,diasRest,diasSem,sig,sig0,deficit,desde,aj:!!aj,cut,espera,finM,diasSigMes};
 }
 function semanaInfo(off=0){
   const base=parseD(lunes());base.setDate(base.getDate()+7*off);
@@ -974,9 +975,11 @@ function semanaInfo(off=0){
   let auto=null;if(off===0&&modoAuto())auto=presupuestoAuto(ini);
   const cred=S.gastos.filter(g=>g.fecha>=ini&&g.fecha<=fin&&g.medio==="credito");
   const gs=S.gastos.filter(g=>g.fecha>=ini&&g.fecha<=fin&&!g.ajuste&&(auto?true:esSemanal(g.cat))&&(!(auto&&auto.aj)||(g.fecha>=auto.desde&&(g.ts||0)>auto.cut)));
-  const gastado=gs.filter(g=>g.medio!=="credito").reduce((a,g)=>a+g.monto,0);const pres=auto?auto.valor:totalSemanal(off===0?undefined:mesDe(ini));
-  const t=hoy();const diasRest=off===0?Math.max(1,diasEntre(t,fin)+1):7;
-  return {ini,fin,gs,gastado,pres,queda:pres-gastado,diasRest,auto,cred,tCred:cred.reduce((a,g)=>a+g.monto,0)};
+  const gastado=gs.filter(g=>g.medio!=="credito").reduce((a,g)=>a+g.monto,0);let pres=auto?auto.valor:totalSemanal(off===0?undefined:mesDe(ini));
+  const t=hoy();let diasRest=off===0?Math.max(1,diasEntre(t,fin)+1):7;if(auto&&auto.espera)diasRest=Math.max(1,Math.min(diasRest,diasEntre(t,auto.finM)+1));
+  /* mes nuevo sin sueldo marcado: solo puedes gastar lo que de verdad te queda, no el presupuesto */
+  let sinIngreso=false;if(off===0&&modoAuto()&&!auto&&S.config.ingresos.length){const mk=mkHoy(),pm=mesAnt(mk);const real=Math.max(0,dispMes(mk).disp+((S.cierres||{})[pm]?0:Math.max(0,dispMes(pm).disp)));const q=Math.min(pres-gastado,real);if(q<pres-gastado){sinIngreso=true;pres=q+gastado}}
+  return {ini,fin,gs,gastado,pres,sinIngreso,hasta:auto&&auto.espera?auto.finM:fin,queda:pres-gastado,diasRest,auto,cred,tCred:cred.reduce((a,g)=>a+g.monto,0)};
 }
 function dispMes(mk){
   const c=S.config;const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
@@ -1079,7 +1082,8 @@ function avisosMes(){
   if(adel)h+=`<div class="note" data-sec="plata">🗓️ Ya estás en <b>${nomMes(mk)}</b>: empezó el ${fmtF(iniMesFin(mk))} con tu sueldo. Todo lo que anotes desde ese día cuenta para ${nomMes(mk)}: gastos, pagos a tarjetas y gastos fijos.<button class="mini" data-act="ini-mes-no" data-mk="${mk}" style="margin-top:8px">Deshacer: volver a ${nomMes(hoy().slice(0,7))}</button></div>`;
   // mes en rojo: ofrecer el fondo de emergencia
   {const DMh=dispMes(mk);const f=fondoSaldo();const pe=pendientesMes(mk).total;const libreM=DMh.disp-pe;const diasR=diasQuedan;const minimo=diasR*totalSemanal()/7;const falta=Math.round(minimo-libreM);
-   if(DMh.algunIngreso&&f>0&&falta>=20000&&libreM<minimo*0.6)h+=`<div class="note bad" data-sec="plata">${libreM<0?`Este mes vas en ${$$(libreM)} contando lo que falta pagar`:`Para los ${diasR} días que quedan del mes solo tienes ${$$(libreM)}`}. Si fue por un imprevisto, para eso está tu fondo de emergencia (${$$(f)}).<button class="btn" data-act="cierre" data-k="cubrir" data-mk="${mk}" data-v="${Math.min(f,falta)}">Cubrir ${$$(Math.min(f,falta))} con el fondo</button><p class="small" style="margin:6px 0 0">${f>=falta?"Con eso vuelves a tener tu presupuesto normal hasta fin de mes.":libreM+f<0?`Aun así quedarían ${$$(-(libreM+f))} por cubrir.`:`Con eso te quedarían ${$$(libreM+f)} hasta fin de mes, menos de tu presupuesto normal.`}${posiblesDuplicados().length?" <b>Antes de sacar del fondo, revisa los gastos repetidos</b>: puede que no te falte tanto.":""}</p></div>`}
+   if(DMh.algunIngreso&&f>0&&falta>=20000&&libreM<0)h+=`<div class="note bad" data-sec="plata">Este mes vas en ${$$(libreM)} contando lo que falta pagar. Tus ahorros no se han tocado. Solo si tú lo decides, puedes cubrirlo con el fondo de emergencia (${$$(f)}).<button class="btn" data-act="cierre" data-k="cubrir" data-mk="${mk}" data-v="${Math.min(f,Math.round(-libreM))}">Cubrir ${$$(Math.min(f,Math.round(-libreM)))} con el fondo</button><p class="small" style="margin:6px 0 0">${f>=-libreM?"Con eso quedas en cero, no en rojo.":libreM+f<0?`Aun así quedarían ${$$(-(libreM+f))} por cubrir.`:`Con eso te quedarían ${$$(libreM+f)} hasta fin de mes, menos de tu presupuesto normal.`}${posiblesDuplicados().length?" <b>Antes de sacar del fondo, revisa los gastos repetidos</b>: puede que no te falte tanto.":""}</p></div>`;
+   else if(DMh.algunIngreso&&libreM>=0&&libreM<minimo*0.6)h+=`<div class="note warn" data-sec="plata">Para los ${diasR} ${diasR===1?"día que queda":"días que quedan"} de ${nomMes(mk)} tienes <b>${$$(libreM)}</b>, unos ${$$(libreM/diasR)} por día. Es lo que queda sin tocar tus ahorros.</div>`}
   // último día del mes: lo que queda puede ir al fondo
   S.cierres=S.cierres||{};
   if(!adel&&hoy()===finMesFin(mk)&&!S.cierres[mk]){const q=quedaMes(mk);
@@ -1109,7 +1113,7 @@ function vInicio(){
   h+=`<div data-sec="plata">`;
   h+=`<div class="card"><h2>Tu plata hoy</h2>
     <div class="grid2"><div class="stat"><span class="small muted">Disponible del mes</span><b style="font-size:20px;color:${DM.disp<0?"var(--bad)":"var(--ok)"}">${$$(DM.disp)}</b><span class="small muted">Entró ${$$(DM.entra)} · salió ${$$(DM.sale)}${DM.retiroNeto?` · +${$$(DM.retiroNeto)} del fondo`:""}</span></div>
-    <div class="stat" data-act="ir-tab" data-t="semana" style="cursor:pointer"><span class="small muted">Para gastar esta semana</span><b style="font-size:20px;color:${W.queda<0?"var(--bad)":"var(--ink)"}">${$$(W.queda)}</b><span class="small muted">≈ ${$$(Math.max(0,W.queda)/W.diasRest)} por día</span></div></div>`;
+    <div class="stat" data-act="ir-tab" data-t="semana" style="cursor:pointer"><span class="small muted">Para gastar esta semana</span><b style="font-size:20px;color:${W.queda<0?"var(--bad)":"var(--ink)"}">${$$(W.queda)}</b><span class="small muted">≈ ${$$(Math.max(0,W.queda)/W.diasRest)} por día${W.auto&&W.auto.espera?` hasta el ${fechaCorta(W.hasta)}`:""}${W.sinIngreso?`. Marca tu sueldo de ${nomMes(mkH0)} cuando llegue`:""}</span></div></div>${fondoSaldo()+metasActivas().reduce((a,m)=>a+metaSaldo(m.id),0)>0?`<div class="small muted" style="margin-top:8px">No incluye tus ahorros: ${$$(fondoSaldo()+(S.metas||[]).reduce((a,m)=>a+metaSaldo(m.id),0))} aparte, entre fondo y metas.</div>`:""}`;
   {const cMes=S.gastos.filter(g=>g.medio==="credito"&&mesItem(g)===mkH0).reduce((a,g)=>a+g.monto,0);const sig=mesSig(mkH0);const aPagar=S.deudas.reduce((a,d)=>a+cuotasCompras(d.id,sig),0);
    const esteM=reservasMes(mkH0);
    if(cMes>0||aPagar>0||esteM>0)h+=`<div class="credbox" style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--bad)">
@@ -1438,10 +1442,10 @@ function vSemana(){
   let h=`<div class="card"><div class="row"><button class="mini" data-act="sem" data-d="-1">‹</button><b>${semOffset===0?"Esta semana":"Semana"} · ${W.ini.slice(8)}/${W.ini.slice(5,7)} al ${W.fin.slice(8)}/${W.fin.slice(5,7)}</b><button class="mini" data-act="sem" data-d="1" ${semOffset>=0?"disabled":""}>›</button></div>
     <div style="text-align:center;margin:14px 0 6px"><div class="small muted">${W.queda<0?"Te pasaste por":"Te quedan para gastar"}</div>
     <div class="huge" style="color:${W.queda<0?"var(--bad)":"var(--ok)"}">${$$(Math.abs(W.queda))}</div>
-    ${semOffset===0&&W.queda>0?`<div class="small muted">≈ ${$$(W.queda/W.diasRest)} por día · ${W.diasRest} ${W.diasRest===1?"día":"días"} hasta el domingo</div>${(()=>{const m=porDiaMes(mkHoy());if(!m||Math.abs(m.dia-W.queda/W.diasRest)<1000)return "";return `<div class="small muted" style="margin-top:2px">${m.dia<W.queda/W.diasRest?`Esta semana tienes más por día porque llevas gastado menos de lo previsto. Para el resto del mes el promedio es ≈ ${$$(m.dia)} por día: si gastas los ${$$(W.queda/W.diasRest)} diarios, las próximas semanas tendrán menos.`:`Esta semana tienes menos por día porque ya gastaste más de lo previsto. El promedio para el resto del mes es ≈ ${$$(m.dia)} por día.`}</div>`})()}`:""}</div>
+    ${semOffset===0&&W.queda>0?`<div class="small muted">≈ ${$$(W.queda/W.diasRest)} por día · ${W.diasRest} ${W.diasRest===1?"día":"días"} hasta el ${W.auto&&W.auto.espera?fechaCorta(W.hasta):"domingo"}</div>${(()=>{const m=porDiaMes(mkHoy());if(!m||Math.abs(m.dia-W.queda/W.diasRest)<1000)return "";return `<div class="small muted" style="margin-top:2px">${m.dia<W.queda/W.diasRest?`Esta semana tienes más por día porque llevas gastado menos de lo previsto. Para el resto del mes el promedio es ≈ ${$$(m.dia)} por día: si gastas los ${$$(W.queda/W.diasRest)} diarios, las próximas semanas tendrán menos.`:`Esta semana tienes menos por día porque ya gastaste más de lo previsto. El promedio para el resto del mes es ≈ ${$$(m.dia)} por día.`}</div>`})()}`:""}</div>
     <div class="bar ${pct>100?"bad":pct>80?"warn":""}"><i style="width:${Math.min(100,pct)}%"></i></div>
     <div class="row small muted" style="margin-top:4px"><span>Gastado ${$$(W.gastado)}</span><span>Presupuesto ${$$(W.pres)}</span></div>
-    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el "+(+W.auto.desde.slice(8))+" de "+nomMes(W.auto.desde.slice(0,7))+(+W.auto.desde.slice(8)>1?", día en que empezó el mes con tu sueldo":""):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.deficit>0?`. Ojo: este mes vas ${$$(W.auto.deficit)} en rojo, y ese faltante sale de la plata del mes siguiente${W.auto.sig0>0?` (de los ${$$(W.auto.sig0)} que le tocaban a esta semana quedan ${$$(W.auto.sig)})`:""}. Si ya cuadraste con tu banco y no coincide, revisa gastos repetidos o usa "Ajustar a lo que tengo"`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
+    ${W.auto?`<p class="small muted" style="margin:10px 0 0">Automático: tenías ${$$(W.auto.libre)} libres para los ${W.auto.diasRest} días que faltaban del mes (desde ${W.auto.aj?"tu ajuste del "+W.auto.desde.slice(8)+"/"+W.auto.desde.slice(5,7):W.auto.prev!=null?"el "+(+W.auto.desde.slice(8))+" de "+nomMes(W.auto.desde.slice(0,7))+(+W.auto.desde.slice(8)>1?", día en que empezó el mes con tu sueldo":""):"el lunes"}), y a esta semana le tocan ${W.auto.diasSem} de esos días${W.auto.pend.total>0?`. Ya separé ${$$(W.auto.pend.total)} de pagos pendientes del mes`:""}${W.auto.espera?`. Los ${W.auto.diasSigMes===1?"día":W.auto.diasSigMes+" días"} de ${nomMes(mesSig(mkHoy()))} de esta semana no suman nada todavía: se activan cuando marques ese sueldo`:""}${W.auto.sig>0?`. Los días de esta semana que caen en el mes siguiente se cuentan con la plata de ese mes`:""}${W.auto.deficit>0?`. Ojo: este mes vas ${$$(W.auto.deficit)} en rojo, y ese faltante sale de la plata del mes siguiente${W.auto.sig0>0?` (de los ${$$(W.auto.sig0)} que le tocaban a esta semana quedan ${$$(W.auto.sig)})`:""}. Si ya cuadraste con tu banco y no coincide, revisa gastos repetidos o usa "Ajustar a lo que tengo"`:""}${W.auto.prev!=null?`. Los días de esta semana que eran del mes pasado cuentan con lo que gastaste en ellos (${$$(W.auto.prev)})`:""}.</p>`:(semOffset===0&&modoAuto()?`<div class="note" style="margin:10px 0 0">Marca tu sueldo como recibido en la pestaña Mes para repartir automáticamente lo que te queda. Mientras tanto uso tu presupuesto fijo.</div>`:"")}
   </div>`;
   if(W.tCred>0)h+=`<div class="note bad" style="margin:0 0 12px"><b>Con tarjeta de crédito esta semana: ${$$(W.tCred)}</b><br>No se resta de tu semana ni de tu mes: la cuota se paga el mes siguiente con la plata de ese mes, antes del abono extra a tus deudas.</div>`;
   if(semOffset===0)h+=consejoSemana(W);
@@ -3567,7 +3571,7 @@ function vConsejos(){
   return h;
 }
 function consejoSemana(W){
-  if(!W||W.pres<=0)return "";const d=new Date();const pasados=Math.max(1,((d.getDay()+6)%7)+1);const ritmo=W.pres*pasados/7;
+  if(!W||W.pres<=0)return "";const d=new Date();const pasados=Math.max(1,((d.getDay()+6)%7)+1);const ritmo=W.pres*Math.min(1,pasados/(W.auto&&W.auto.espera?Math.max(1,W.auto.diasSem):7));
   let x;if(W.gastado>ritmo*1.15)x={tipo:"alerta",ic:"🏃",t:`Vas ${Math.round((W.gastado/ritmo-1)*100)}% por encima del ritmo de la semana`,x:`A esta altura lo esperado eran ${$$(ritmo)} y llevas ${$$(W.gastado)}. Para cerrar bien, quedan ${$$(Math.max(0,W.queda))} para ${W.diasRest} ${W.diasRest===1?"día":"días"}.`};
   else if(W.gastado<ritmo*0.85&&pasados>=2)x={tipo:"logro",ic:"🐢",t:"Vas por debajo del ritmo de la semana",x:`Llevas ${$$(W.gastado)} de los ${$$(ritmo)} esperados a esta altura. Lo que sobre queda para tus deudas o el fondo.`};
   else{const b=consejoDelDia();x=b}
