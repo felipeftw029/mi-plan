@@ -709,7 +709,7 @@ function tomarHuellas(){_huellas=new Map();for(const k of LISTAS)for(const x of 
 function marcarCambios(){const t=Date.now();if(!_huellas){tomarHuellas();return}
   for(const k of LISTAS)for(const x of (S[k]||[])){if(!x||!x.id)continue;const key=k+":"+x.id;const h=JSON.stringify(x);const prev=_huellas.get(key);if(prev!==undefined&&prev!==h){x.mod=t;_huellas.set(key,JSON.stringify(x))}else if(prev===undefined)_huellas.set(key,h)}
   const c=JSON.stringify(S.config);if(c!==_cfgUlt){S.configT=t;_cfgUlt=c}}
-function guardar(){_verEstado++;try{asegurarPresMes()}catch(e){}try{marcarCambios()}catch(e){}
+function guardar(){_verEstado++;try{ajustarSobrante()}catch(e){}try{asegurarPresMes()}catch(e){}try{marcarCambios()}catch(e){}
   S.actualizado=Date.now();
   lsSet(S);
   clearTimeout(saveTimer);
@@ -810,6 +810,11 @@ function vMarca(e,x){return typeof e==="number"?e:num(x.v)}
 function totalIngresosRec(){return S.config.ingresos.reduce((a,x)=>a+num(x.v),0)}
 function esSemanal(cat){return S.config.semanales.some(x=>x.n===cat)}
 function extrasMes(mk){return S.extras.filter(x=>mesItem(x)===mk).reduce((a,x)=>a+x.monto,0)}
+/* sobrante del mes pasado que elegiste sumar al disponible: es plata para gastar, no abono extra a deudas */
+function sobranteLibre(mk){return S.extras.filter(x=>x.libre&&mesItem(x)===mk).reduce((a,x)=>a+x.monto,0)}
+/* si después anotas algo atrasado del mes cerrado, el sobrante se corrige solo */
+function ajustarSobrante(){let n=0;for(const x of [...S.extras]){if(!x.libre)continue;const pm=mesAnt(x.mp);const real=Math.round(dispMes(pm).disp),v=Math.max(0,real);if(real<=-1000){reAnclar(x,x.monto);quitarSobrante(x.mp);continue} /* quedó en rojo: se vuelve a preguntar cómo cuadrarlo */if(v!==x.monto){const d=v-x.monto;x.monto=v;x.mod=Date.now();reAnclar(x,-d);n=d}}return n}
+function quitarSobrante(mk){const pm=mesAnt(mk);for(const x of S.extras.filter(x=>x.traspaso&&new RegExp("^cierre-"+pm+"-(sumar|deuda)").test(x.id)))marcarBorrado(x.id);const n=S.extras.length;S.extras=S.extras.filter(x=>!(x.traspaso&&new RegExp("^cierre-"+pm+"-(sumar|deuda)").test(x.id)));if(S.extras.length<n&&S.cierres)S.cierres[pm]=""}
 function traspasosMes(mk){return S.extras.filter(x=>x.traspaso&&mesItem(x)===mk).reduce((a,x)=>a+x.monto,0)}
 function gastosMes(mk,filtro){return S.gastos.filter(g=>mesItem(g)===mk&&g.medio!=="credito"&&filtro(g)).reduce((a,g)=>a+g.monto,0)}
 function ocasionalesMes(mk){return gastosMes(mk,g=>!esSemanal(g.cat))}
@@ -862,7 +867,7 @@ function gastosVidaMes(mk){return totalFijos(mk)+totalSemanal(mk)*S.config.seman
 function disponibleMes(m,mk){
   const c=S.config;
   let prima = m===12?c.primaDic : m===6?c.primaJun : 0;
-  return totalIngresosRec() + prima*c.pctPrima - gastosVidaMes(mk) - c.fondoMensual - aporteMetasMes(mk||mkHoy());
+  return totalIngresosRec() + prima*c.pctPrima - gastosVidaMes(mk) - fondoMes(mk||mkHoy()) - aporteMetasMes(mk||mkHoy());
 }
 function pagadoMes(id,mk){return S.pagos.filter(p=>p.deuda===id&&mesPago(p)===mk).reduce((a,p)=>a+p.monto,0)}
 function pagadoAdelantado(id,mk){return S.pagos.filter(p=>p.deuda===id&&!p.previo&&mesPago(p)>mk).reduce((a,p)=>a+p.monto,0)}
@@ -887,6 +892,22 @@ function minBancoMes(d,mkp){const x=extractoMes(d,mkp);return x?x.minBanco:0}
 /* si el extracto aún no está anotado, se usa la fecha de corte normal de la tarjeta, siempre que ya haya pasado */
 function corteDe(d,mkp){const x=extractoMes(d,mkp);if(x)return x.corte;const C=diaCorte(d);if(!C||esPrestamo(d))return null;const cf=m=>{const [y,q]=m.split("-").map(Number);return m+"-"+pad(Math.min(C,new Date(y,q,0).getDate()))};let c=cf(mkp);if(c>=fechaVence(d,mkp))c=cf(mesAnt(mkp));return c<hoy()&&mkp>=mkHoy()?c:null}
 function pagadoAntes(d,mkp){const corte=corteDe(d,mkp);if(!corte)return 0;return S.pagos.filter(p=>p.deuda===d.id&&!p.previo&&p.fecha>corte&&mesPago(p)<mkp).reduce((a,p)=>a+p.monto,0)}
+/* meses en que eliges no ahorrar: el fondo y las metas se pausan por separado. Lo que ya aportaste ese mes se respeta */
+function sinFondoMes(mk){return !!((S.config.sinFondo||{})[mk])}
+function sinMetasMes(mk){return !!((S.config.sinMetas||{})[mk])}
+function aportadoFondo(mk){return S.ahorro.filter(x=>x.monto>0&&!x.meta&&!x.traspaso&&mesItem(x)===mk).reduce((a,x)=>a+x.monto,0)}
+function fondoMes(mk){const f=num(S.config.fondoMensual);return sinFondoMes(mk)?Math.min(f,aportadoFondo(mk)):f}
+function metasSinPausa(mk){const o=S.config.sinMetas;try{S.config.sinMetas={};return aporteMetasMes(mk)}finally{if(o)S.config.sinMetas=o;else delete S.config.sinMetas}}
+/* filas para pausar o reanudar el ahorro de un mes; "" si no hay nada que pausar */
+function htmlPausaAhorro(mk){const cur=mk===mkHoy(),nm=nomMes(mk),f=num(S.config.fondoMensual),m=metasSinPausa(mk),L=[];
+  const fila=(q,t,v,p,falta)=>L.push(`<div class="row"><div style="min-width:0"><b>${t}</b><div class="small muted">${p?`En pausa en ${nm}`:cur&&falta<1?`Ya aportaste lo de ${nm} ✓`:`${$$(cur?falta:v)} ${cur?"por aportar en":"en"} ${nm}`}</div></div>${!p&&cur&&falta<1?"":`<button class="mini" data-act="sin-ahorro" data-q="${q}" data-mk="${mk}" data-v="${p?0:1}">${p?"Volver a ahorrar":"Este mes no"}</button>`}</div>`);
+  if(f>0)fila("fondo","🛟 Fondo de emergencia",f,sinFondoMes(mk),Math.max(0,f-aportadoFondo(mk)));
+  if(m>0||sinMetasMes(mk))fila("metas","🎯 Metas",m,sinMetasMes(mk),cur&&!sinMetasMes(mk)?pendienteMetasMes(mk):m);
+  return L.join("")}
+/* un solo botón para la calculadora del presupuesto */
+function btnPausaAhorro(mk){const f=num(S.config.fondoMensual)>0,m=metasSinPausa(mk)>0,p=(!f||sinFondoMes(mk))&&(!m||sinMetasMes(mk));if(!f&&!m)return "";
+  const v=mk===mkHoy()?pendientesMes(mk).ah:fondoMes(mk)+aporteMetasMes(mk);if(!p&&v<1)return "";
+  return `<button class="btn sec" data-act="sin-ahorro" data-q="todo" data-mk="${mk}" data-v="${p?0:1}" style="margin-top:8px">${p?`Volver a ahorrar en ${nomMes(mk)}`:`No ahorrar en ${nomMes(mk)}: libera ${$$(v)}`}</button>`}
 function sinAbonoMes(mk){return !!(mk&&S.config&&S.config.sinAbono&&S.config.sinAbono[mk])}
 function simularMes(saldos,disp,mkp){
   const orden=[...S.deudas].sort((a,b)=>a.orden-b.orden);
@@ -923,7 +944,7 @@ function proyeccion(){
     // este mes: la prima cuenta solo cuando llega (anotada como ingreso extra)
     const c=S.config;const primaEsp=(m===12?c.primaDic:m===6?c.primaJun:0)*c.pctPrima;
     const factorExtra=(m===12||m===6)?c.pctPrima:1;
-    este=simularMes(iniMes,disponibleMes(m,mk)-primaEsp+(extrasMes(mk)-traspasosMes(mk))*factorExtra+traspasosMes(mk)-ocasionalesMes(mk),mk);
+    este=simularMes(iniMes,disponibleMes(m,mk)-primaEsp+(extrasMes(mk)-traspasosMes(mk))*factorExtra+traspasosMes(mk)-sobranteLibre(mk)-ocasionalesMes(mk),mk);
     // si a una tarjeta le pagaste más de lo planeado, ese dinero sale del abono extra de las demás (empezando por la última en orden)
     {let exc=0;for(const d of S.deudas){const x=este.r[d.id];exc+=Math.max(0,pagadoMes(d.id,mk)-(x.min+x.extra))}
      if(exc>0)for(const d of [...S.deudas].sort((a,b)=>b.orden-a.orden)){const x=este.r[d.id];const q=Math.min(exc,Math.max(0,Math.min(x.extra,x.min+x.extra-pagadoMes(d.id,mk))));x.extra-=q;exc-=q;if(exc<=0)break}}
@@ -954,7 +975,7 @@ function pendientesMes(mk){
   const P=proyeccion();
   if(mk===mkHoy()){if(P.este)for(const d of S.deudas){const x=P.este.r[d.id];const r=x.min+x.extra-pagadoMes(d.id,mk);if(r>=1000)tarj+=r}}
   else{const f=P.filas.find(f=>f.y+"-"+pad(f.m)===mk);if(f){const m=+mk.slice(5);const primaEsp=(m===12?c.primaDic:m===6?c.primaJun:0)*c.pctPrima;let t=0;for(const d of S.deudas){const x=f.res.r[d.id];t+=x.min+x.extra}tarj=Math.max(0,t-primaEsp-S.pagos.filter(p=>mesPago(p)===mk).reduce((a,p)=>a+p.monto,0))}}
-  const ah=mk>=(S.planDesde||"0000-00")?Math.max(0,c.fondoMensual-S.ahorro.filter(x=>x.monto>0&&!x.meta&&!x.traspaso&&mesItem(x)===mk).reduce((a,x)=>a+x.monto,0))+pendienteMetasMes(mk):0;
+  const ah=mk>=(S.planDesde||"0000-00")?Math.max(0,fondoMes(mk)-aportadoFondo(mk))+pendienteMetasMes(mk):0;
   return {fij,tarj,ah,total:fij+tarj+ah};
 }
 function presupuestoAuto(ini){
@@ -1038,7 +1059,7 @@ function dispMes(mk){
   // el ahorro se mira neto: meter y sacar la misma plata no es ingreso ni gasto. Si en el mes sacaste más de lo que metiste (plata de meses anteriores), eso vuelve a tu disponible, pero no cuenta como "entró".
   const ahNeto=ah-ret, aporteNeto=Math.max(0,ahNeto), retiroNeto=Math.max(0,-ahNeto);
   const entra=ingRec+extT, sale=fijPag+varT+ocT+tarj+aporteNeto;
-  return {entra,sale,disp:entra-sale+retiroNeto,ingRec,extT,fijPag,varT,ocT,tarj,ah,ret,ahNeto,aporteNeto,retiroNeto,algunIngreso:Object.values(rec).some(Boolean)||extT>0};
+  return {entra,sale,disp:entra-sale+retiroNeto,ingRec,extT,fijPag,varT,ocT,tarj,ah,ret,ahNeto,aporteNeto,retiroNeto,algunIngreso:Object.values(rec).some(Boolean)||extT-sobranteLibre(mk)>0};
 }
 function racha(){
   let ini=S.inicioRacha;
@@ -1137,14 +1158,14 @@ function avisosMes(){
     if(q>=1000)h+=`<div class="card" data-sec="plata"><h2>Último día de ${nomMes(mk)}: te quedan ${$$(q)}</h2>
       <p class="small muted" style="margin:0 0 8px">Es tu disponible menos lo que aún falta pagar este mes${pendientesMes(mk).total>0?" ("+$$(pendientesMes(mk).total)+")":""}. Si no lo vas a gastar hoy, guárdalo:</p>
       <button class="btn" data-act="cierre" data-k="fondo" data-mk="${mk}">Pasar ${$$(q)} al fondo de emergencia</button>
-      <p class="small muted" style="margin:8px 0 0">Si lo dejas, mañana te pregunto si lo abonas a tus deudas.</p></div>`}
+      <p class="small muted" style="margin:8px 0 0">Si lo dejas, mañana te pregunto si lo sumas al disponible de ${nomMes(mesSig(mk))}, lo abonas a tus deudas o lo guardas.</p></div>`}
   // cierre del mes anterior
-  if(adel||diasEntre(iniMesFin(mk),hoy())<=11){const pm=mesAnt(mk);S.cierres=S.cierres||{};const DM=dispMes(pm);
+  if(adel||diasEntre(iniMesFin(mk),hoy())<=11||(S.cierres||{})[mesAnt(mk)]===""){const pm=mesAnt(mk);S.cierres=S.cierres||{};const DM=dispMes(pm);
     if(!S.cierres[pm]&&DM.algunIngreso&&Math.abs(DM.disp)>=1000&&pm>=mesAnt(S.planDesde||"0000-00")){
-      const pos=DM.disp>0;const sig=S.deudas.filter(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0).sort((a,b)=>a.orden-b.orden)[0];
+      const pos=DM.disp>0;const corto=pos&&cuentaCon(totalSemanal(),cuentaMes(mk)).falta;const sig=S.deudas.filter(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0).sort((a,b)=>a.orden-b.orden)[0];
       h+=`<div class="card" data-sec="plata"><h2>${nomMes(pm)[0].toUpperCase()+nomMes(pm).slice(1)} cerró ${pos?"con "+$$(DM.disp)+" sin gastar":"en "+$$(DM.disp)}</h2>
       <p class="small muted" style="margin:0 0 8px">${pos?`Es lo que te quedó según lo que anotaste. Si de verdad lo tienes en la cuenta, decide qué hacer con esa plata${(()=>{const x=cuentaCon(totalSemanal(),cuentaMes(mk));return x.falta?`. Ten en cuenta que ${nomMes(mk)} viene corto en ${$$(-x.queda)} con tu presupuesto actual`:""})()}:`:`Gastaste más de lo que entró ese mes (o algo quedó sin anotar). Para que ${nomMes(mk)} cuadre, descuéntalo de este mes:`}</p>
-      ${pos?`<button class="btn" data-act="cierre" data-k="deuda" data-mk="${pm}">Abonarlo a mis deudas${sig?" ("+esc(sig.n)+")":""} · recomendado</button>
+      ${pos?[`<button class="btn${corto?"":" sec"}" data-act="cierre" data-k="sumar" data-mk="${pm}">Sumarlo al disponible de ${nomMes(mk)}${corto?" · recomendado":""}</button>`,`<button class="btn${corto?" sec":""}" data-act="cierre" data-k="deuda" data-mk="${pm}">Abonarlo a mis deudas${sig?" ("+esc(sig.n)+")":""}${corto?"":" · recomendado"}</button>`][corto?"slice":"reverse"]().join("")+`
       <button class="btn sec" data-act="cierre" data-k="fondo" data-mk="${pm}">Pasarlo al fondo de emergencia</button>`:`${fondoSaldo()>0?`<button class="btn" data-act="cierre" data-k="cubrir" data-mk="${pm}">Cubrirlo con el fondo de emergencia (tienes ${$$(fondoSaldo())})</button>`:""}<button class="btn ${fondoSaldo()>0?"sec":""}" data-act="cierre" data-k="faltante" data-mk="${pm}">Descontarlo de ${nomMes(mk)}</button>`}
       <button class="btn sec" data-act="cierre" data-k="nada" data-mk="${pm}">${pos?"Ya no lo tengo (no lo anoté)":"Ya está cuadrado"}</button></div>`}}
   return h;
@@ -1286,7 +1307,7 @@ function vMes(){
   let h=`<div class="card"><div class="row"><button class="mini" data-act="mes" data-d="-1">‹</button><b>${mesNombre(y,m)}</b><button class="mini" data-act="mes" data-d="1">›</button></div>
    <div class="grid2" style="margin-top:12px"><div class="stat"><span class="small muted">Entró</span><b style="color:var(--ok)">${$$(entra)}</b></div><div class="stat"><span class="small muted">Salió</span><b>${$$(sale)}</b></div></div>
    <div class="row" style="margin-top:10px"><span><b>${mk<mk0?(dispV<0?"Cerró en rojo":"Quedó al cierre"):mk>mk0?"Disponible de ese mes":"Disponible ahora"}</b></span><b class="num" style="font-size:20px;color:${dispV<0?"var(--bad)":"var(--ok)"}">${$$(dispV)}</b></div>${DMv.retiroNeto?`<div class="small muted">Incluye ${$$(DMv.retiroNeto)} que sacaste del fondo de emergencia.</div>`:""}${DMv.ah&&DMv.ret?`<div class="small muted">Ahorro este mes (fondo y metas): metiste ${$$(DMv.ah)} y sacaste ${$$(DMv.ret)} (neto ${DMv.ahNeto<0?"−":""}${$$(Math.abs(DMv.ahNeto))}).</div>`:""}
-   ${mk<mk0&&Math.abs(dispV)>=1?`<div class="small muted">Es la cuenta de ${nomMes(mk)}, no plata de hoy: no se suma al disponible de ${nomMes(mk0)}.</div>`:""}${sinHistoria(iniMesFin(mk))?`<div class="small muted">Empezaste a usar la app el ${fechaCorta(S.creado.slice(0,10))}: ${nomMes(mk)} ${mk<S.creado.slice(0,7)?"no tiene datos":"está incompleto"}.</div>`:""}
+   ${mk<mk0&&Math.abs(dispV)>=1?`<div class="small muted">Es la cuenta de ${nomMes(mk)}, no plata de hoy: ${/^sumar/.test((S.cierres||{})[mk]||"")?`ya la pasaste al disponible de ${nomMes(mesSig(mk))}`:`no se suma al disponible de ${nomMes(mk0)}`}.</div>`:""}${sinHistoria(iniMesFin(mk))?`<div class="small muted">Empezaste a usar la app el ${fechaCorta(S.creado.slice(0,10))}: ${nomMes(mk)} ${mk<S.creado.slice(0,7)?"no tiene datos":"está incompleto"}.</div>`:""}
    <button class="btn sec" data-act="ir-analisis" data-k="mes">✨ Analizar este mes con gráficas</button><button class="btn sec" data-act="ir-informe" data-k="mes">📈 Ver informe de este mes / exportar PDF</button>
    <p class="small muted" style="margin:6px 0 0">Disponible = lo que entró menos lo que salió (más lo que hayas sacado del fondo). Meter y sacar plata del fondo en el mismo mes se compensa: no es ingreso ni gasto. Solo cuenta lo que marcaste como recibido o pagado y lo que anotaste. Las compras con tarjeta de crédito no salen de este mes: se suman a la deuda y la cuota se paga el mes siguiente con la plata de ese mes.</p></div>`;
   h+=`<div class="tag">Ingresos</div><div class="card"><div class="small muted" style="margin-bottom:4px">Toca para marcar como recibido</div>`;
@@ -1317,7 +1338,7 @@ function vMes(){
   h+=`</div>`;
   const ahs=S.ahorro.filter(x=>mesItem(x)===mk);
   h+=`<div class="tag">Tarjetas y ahorro</div><div class="card"><div class="row"><span>Pagado a tarjetas</span><b class="num">${$$(tarj)}</b></div>
-    <div class="row" style="margin-top:6px"><span>Ahorro del mes <span class="small muted">(meta ${$$(c.fondoMensual)})</span></span><b class="num">${$$(ah)}</b></div>
+    <div class="row" style="margin-top:6px"><span>Ahorro del mes <span class="small muted">(${sinFondoMes(mk)?"fondo en pausa este mes":"meta "+$$(c.fondoMensual)})</span></span><b class="num">${$$(ah)}</b></div>${mk>=mk0?btnPausaAhorro(mk):""}
     <div class="row" style="margin-top:6px"><span>Fondo de emergencia total${mk!==mk0?" hoy":""}</span><b class="num" style="color:var(--ok)">${$$(fondoSaldo())}</b></div>${metasActivas().length?`<div class="row" style="margin-top:6px"><span>En metas${mk!==mk0?" hoy":""}</span><b class="num" style="color:${COLS[0]}">${$$(metasActivas().reduce((a,m)=>a+metaSaldo(m.id),0))}</b></div>`:""}<button class="mini" data-act="ir-ahorro" style="margin-top:8px">Ver ahorro y metas ›</button>`;
   if(ahs.length){h+=`<div class="list" style="margin-top:8px">`;for(const x of ahs)h+=`<div class="row"><div><b>${x.monto>=0?"Aporte":"Retiro"} · ${x.meta?esc((S.metas.find(z=>z.id===x.meta)||{n:"Meta"}).n):"Fondo"}</b><div class="small muted">${x.fecha}${x.nota?" · "+esc(x.nota):""}</div></div><div style="text-align:right"><div class="num">${$$(x.monto)}</div><button class="mini" data-act="del-ahorro" data-id="${x.id}">Borrar</button></div></div>`;h+=`</div>`}
   h+=`<button class="btn sec" data-act="abrir-registro" data-tipo="ahorro">+ Movimiento de ahorro</button></div>`;
@@ -1633,11 +1654,11 @@ function presupuestoCard(){
       let t=`<table style="margin-top:10px"><tr><th></th><th>Plan</th><th>Real ${MESES[+mk.slice(5)-1]}</th></tr>
       <tr><td>Ingresos</td><td class="num">${$$(totalIngresosRec())}</td><td class="num">${$$(ing)}</td></tr>
       <tr><td>− Gastos de vida <span class="small muted">(fijos + día a día)</span></td><td class="num">${$$(gastosVidaMes())}</td><td class="num">${$$(vida)}</td></tr>
-      <tr><td>− Fondo de emergencia</td><td class="num">${$$(c.fondoMensual)}</td><td class="num" style="${fon<0?"color:var(--bad)":""}">${fon<0?"+"+$$(-fon)+" retirado":$$(fon)}</td></tr>
+      <tr><td>− Fondo de emergencia</td><td class="num">${$$(fondoMes(mkHoy()))}</td><td class="num" style="${fon<0?"color:var(--bad)":""}">${fon<0?"+"+$$(-fon)+" retirado":$$(fon)}</td></tr>
       <tr><th>= Disponible para tarjetas</th><th class="num" style="color:var(--brand2)">${$$(disponibleMes(1))}</th><th class="num" style="color:var(--brand2)">${$$(dispR)}</th></tr>
       <tr><td class="small muted">Ya pagado a tarjetas</td><td></td><td class="num small">${$$(D.tarj)}</td></tr></table>
       <p class="small muted" style="margin:8px 0 0">"Plan" es lo que configuraste para un mes normal. "Real" es lo que ha pasado en ${nomMes(mk)} hasta hoy: el día a día sigue sumando hasta que termine el mes.</p>`;
-      if(D.ret>0||fon!==num(c.fondoMensual))t+=`<p class="small" style="margin:6px 0 0">Ahorro este mes (fondo y metas): aportaste ${$$(D.ah)}${D.ret>0?` y retiraste ${$$(D.ret)}`:""} (neto ${fon<0?"−"+$$(-fon):$$(fon)}). ${D.ret>0?"Lo que retiras vuelve a tu plata del mes. ":""}El plan sigue en ${$$(num(c.fondoMensual))} al mes; para cambiarlo, edita el aporte mensual del fondo más abajo.</p>`;
+      if(D.ret>0||fon!==fondoMes(mkHoy()))t+=`<p class="small" style="margin:6px 0 0">Ahorro este mes (fondo y metas): aportaste ${$$(D.ah)}${D.ret>0?` y retiraste ${$$(D.ret)}`:""} (neto ${fon<0?"−"+$$(-fon):$$(fon)}). ${D.ret>0?"Lo que retiras vuelve a tu plata del mes. ":""}El plan sigue en ${$$(num(c.fondoMensual))} al mes; para cambiarlo, edita el aporte mensual del fondo más abajo.</p>`;
       return t})()}
     <p class="small muted" style="margin:8px 0 0">En diciembre y junio se suma el ${Math.round(c.pctPrima*100)}% de la prima. Para cambiar cualquier valor, usa las secciones de abajo.</p></div>`;
   return h;
@@ -1825,7 +1846,10 @@ document.addEventListener("click",async e=>{
     case "nd-guardar":{const d=leerFormDeuda();if(!d.n)return toast("Ponle un nombre");if(d.inicial<=0)return toast("Escribe el saldo o el monto");if(d.tasa<0||d.tasa>0.1)return toast("Revisa la tasa: parece muy alta para mensual");if(d.tipo==="prestamo"&&!d.cuota)return toast("Escribe el plazo o la cuota");agregarDeuda(d);cerrarModal();guardar();toast(d.desde?"Deuda agregada desde "+mesNombre(+d.desde.slice(0,4),+d.desde.slice(5)):"Deuda agregada ✓");break}
     case "nd-eliminar":{const d=deuda(a.dataset.id);if(!d)break;abrirModal(`<h2>¿Eliminar ${esc(d.n)}?</h2><p class="small muted">Sale del plan. Los pagos que ya anotaste se quedan en el historial y en los informes.</p><button class="btn danger" data-act="nd-eliminar-ok" data-id="${d.id}">Sí, eliminar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break}
     case "nd-eliminar-ok": eliminarDeuda(a.dataset.id);cerrarModal();guardar();toast("Deuda eliminada");break;
-    case "sy-cfg":{const t=val("sy-cfg");const cf=leerConfigFirebase(t);if(!cf.apiKey)return toast("No encontré el apiKey en lo que pegaste");if(!cf.dbUrl)return toast("Falta databaseURL: crea primero la Realtime Database (paso 3) y vuelve a copiar la configuración");const c=syncCfg();c.apiKey=cf.apiKey;c.dbUrl=cf.dbUrl;syncSet(c);toast("Configuración guardada ✓");render();break}
+    case "sy-enlace":{const u=enlaceConectar();if(!u)return toast("No pude crear el enlace: revisa la configuración de Firebase",4000);abrirModal(`<h2>Conectar otro aparato</h2><ol class="small" style="padding-left:20px;margin:0 0 10px"><li>Copia este enlace y envíatelo (correo o tu propio chat de WhatsApp).</li><li>Ábrelo en el otro aparato y toca "Sí, conectar".</li><li>Entra con tu correo y contraseña de siempre${syncCfg().email?` (<b>${esc(syncCfg().email)}</b>)`:""}.</li></ol><input id="sy-url" readonly value="${esc(u)}" aria-label="Enlace para conectar"><button class="btn" data-act="sy-enlace-copiar">Copiar enlace</button><p class="small muted">El enlace no lleva tu contraseña ni tus datos: sin tu correo y contraseña no se ve nada. Aun así, no lo publiques.</p><button class="btn sec" data-act="cerrar">Cerrar</button>`);break}
+    case "sy-enlace-copiar":{const u=enlaceConectar();try{if(ES_APK)window.Android.copiar(u);else await navigator.clipboard.writeText(u);toast("Enlace copiado ✓ Ábrelo en el otro aparato",3500)}catch(e){const i=document.getElementById("sy-url");if(i){i.focus();i.select()}toast("No pude copiarlo solo: ya está seleccionado, cópialo tú",4000)}break}
+    case "sy-enlace-si":{if(!_enlace||syncCfg().uid)break;const c=syncCfg();c.apiKey=_enlace.apiKey;c.dbUrl=_enlace.dbUrl;syncSet(c);_enlace=null;cerrarModal();tab="mas";ajuste="sync";render();toast("Conectado ✓ Ahora entra con tu correo y contraseña",4500);break}
+    case "sy-cfg":{const t=val("sy-cfg");const Lk=leerEnlace(t);if(Lk&&Lk.malo)return toast("El enlace está incompleto. Cópialo de nuevo desde el otro aparato",5000);const cf=Lk||leerConfigFirebase(t);if(!cf.apiKey)return toast("No encontré el apiKey en lo que pegaste");if(!cf.dbUrl)return toast("Falta databaseURL: crea primero la Realtime Database (paso 3) y vuelve a copiar la configuración");const c=syncCfg();c.apiKey=cf.apiKey;c.dbUrl=cf.dbUrl;syncSet(c);toast("Configuración guardada ✓");render();break}
     case "sy-crear": syncLogin(true);break;
     case "sy-entrar": syncLogin(false);break;
     case "sy-ahora": sincronizar();break;
@@ -1899,8 +1923,9 @@ document.addEventListener("click",async e=>{
     case "ps-guardar": leerEditorSemanal();cerrarEditorSemanal();psBackup=null;cerrarModal();guardar();toast("Presupuesto semanal guardado ✓");break;
     case "vista": vistaMov=a.dataset.v;render();break;
     case "mes": mesOffset+=Number(a.dataset.d);render();break;
-    case "cierre":{const pm=a.dataset.mk,k=a.dataset.k;S.cierres=S.cierres||{};if(S.cierres[pm]){toast("Ese mes ya quedó cerrado");render();break}const cid=s=>"cierre-"+pm+"-"+k+(s||"");const DM=dispMes(pm);const v=k==="cubrir"?Math.round(a.dataset.v?num(a.dataset.v):Math.max(0,-DM.disp)):pm===mkHoy()?quedaMes(pm):Math.round(Math.abs(DM.disp));if(v<=0){toast("No queda nada para mover");break}const ts=Date.now();const ultPm=fechaMarca(pm,31);
+    case "cierre":{const pm=a.dataset.mk,k=a.dataset.k;S.cierres=S.cierres||{};if(S.cierres[pm]){toast("Ese mes ya quedó cerrado");render();break}let _nc="";for(let i=2;(S.borrados||{})["cierre-"+pm+"-"+k+_nc];i++)_nc="~"+i;const cid=s=>"cierre-"+pm+"-"+k+_nc+(s||"");const DM=dispMes(pm);const v=k==="cubrir"?Math.round(a.dataset.v?num(a.dataset.v):Math.max(0,-DM.disp)):pm===mkHoy()?quedaMes(pm):Math.round(Math.abs(DM.disp));if(v<=0){toast("No queda nada para mover");break}const ts=Date.now();const ultPm=fechaMarca(pm,31);
       if(k==="deuda"){S.extras.push({id:cid(),ts,fecha:hoy(),concepto:"Sobrante de "+nomMes(pm),monto:v,traspaso:true});guardar();toast("Listo: Inicio ya suma "+$$(v)+" al pago de tus deudas")}
+      else if(k==="sumar"){if(pm>=mkHoy()){toast(`Espera a que termine ${nomMes(pm)}`);break}S.extras.push({id:cid(),ts,fecha:hoy(),mp:mesSig(pm),concepto:"Sobrante de "+nomMes(pm),monto:v,traspaso:true,libre:true});toast(`Listo: ${$$(v)} sumados al disponible de ${nomMes(mesSig(pm))}`,4000)}
       else if(k==="fondo"){S.ahorro.push({id:cid(),ts,fecha:ultPm<hoy()?ultPm:hoy(),mp:pm,monto:v,nota:"Sobrante de "+nomMes(pm)});if(cel().ahorro)celebrar("normal","¡Ahorro guardado!","Tu fondo de emergencia: "+$$(fondoSaldo()));}
       else if(k==="cubrir"){const r=Math.min(v,Math.max(0,fondoSaldo()));const esHoy=pm===mkHoy();S.ahorro.push({id:esHoy?uid():cid("a"),ts,fecha:esHoy||ultPm>hoy()?hoy():ultPm,mp:pm,monto:-r,nota:"Imprevisto de "+nomMes(pm)});if(!esHoy&&r<v)S.gastos.push({id:cid("g"),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v-r,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Cubierto con el fondo: "+$$(r));if(esHoy){guardar();break}}
       else if(k==="faltante"){S.gastos.push({id:cid(),ts,fecha:hoy(),cat:"Ajuste de saldo",monto:v,medio:"debito",nota:"Faltante de "+nomMes(pm),ajuste:true,traspaso:true});toast("Descontado de este mes")}
@@ -1914,13 +1939,13 @@ document.addEventListener("click",async e=>{
       break}
     case "ini-mes":{const mk=a.dataset.mk;S.inicioMes=S.inicioMes||{};{const mk0=mkHoy(),n=Date.now();if(mk0<mk)for(const k of ["gastos","pagos","extras","ahorro"])for(const x of S[k])if(!x.mp&&x.fecha>=hoy()&&mesDe(x.fecha)===mk0&&!(x.fecha>hoy())){x.mp=mk0;x.mod=n;x.mpi=1}}
       S.inicioMes[mk]=hoy();cerrarModal();presDraft=null;guardar();toast(`Listo: ${nomMes(mk)} empezó hoy ✓`,3000);window.scrollTo(0,0);break}
-    case "ini-mes-no":{const mk=a.dataset.mk;S.inicioMes=S.inicioMes||{};for(const k of ["gastos","pagos","extras","ahorro"])for(const x of S[k])if(x.mpi&&x.mp===mesAnt(mk)){delete x.mp;delete x.mpi;x.mod=Date.now()}S.inicioMes[mk]="";guardar();toast(`Volviste a ${nomMes(hoy().slice(0,7))}. ${nomMes(mk)} empieza el 1`,3000);break}
+    case "ini-mes-no":{const mk=a.dataset.mk;S.inicioMes=S.inicioMes||{};for(const k of ["gastos","pagos","extras","ahorro"])for(const x of S[k])if(x.mpi&&x.mp===mesAnt(mk)){delete x.mp;delete x.mpi;x.mod=Date.now()}quitarSobrante(mk);S.inicioMes[mk]="";guardar();toast(`Volviste a ${nomMes(hoy().slice(0,7))}. ${nomMes(mk)} empieza el 1`,3000);break}
     case "toggle-fijo":{const mk=a.dataset.mk,n=a.dataset.n;S.fijosPagados[mk]=S.fijosPagados[mk]||{};const fp=S.fijosPagados[mk];const x=S.config.fijos.find(z=>z.n===n);
       if(fp[n]){if(esMarcaTarjeta(fp[n])){const gid=fp[n].slice(2);if(S.gastos.some(g=>g.id===gid)){S.gastos=S.gastos.filter(g=>g.id!==gid);marcarBorrado(gid)}}fp[n]=false}
       else if(fijoTarjeta(x)){const d=fechaMarca(mk,x.dia||1);const f=d>hoy()&&mk===mkHoy()?hoy():d;const g={id:uid(),ts:Date.now(),fecha:f,cat:"Gastos fijos",sub:x.n,monto:num(x.v),medio:"credito",deuda:x.tarjeta,cuotas:1,nota:"Cobro automático",fijo:true};S.gastos.push(g);fp[n]="t:"+g.id;toast(`${x.n} quedó cargado a ${nombreDeuda(x.tarjeta)}: se paga en ${nomMes(mesSig(mk))} con la plata de ese mes`,4500)}
       else fp[n]=x?num(x.v):true;
       S.fijosFecha=S.fijosFecha||{};S.fijosFecha[mk]=S.fijosFecha[mk]||{};if(fp[n]&&mk===mkHoy())S.fijosFecha[mk][n]=hoy();else delete S.fijosFecha[mk][n];guardar();break}
-    case "del-extra": {const x0=S.extras.find(x=>x.id===a.dataset.id);if(x0&&!x0.traspaso&&x0.concepto!=="Ajuste de saldo")reAnclar(x0,x0.monto)}marcarBorrado(a.dataset.id);S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
+    case "del-extra": {const x0=S.extras.find(x=>x.id===a.dataset.id);if(x0&&!x0.traspaso&&x0.concepto!=="Ajuste de saldo")reAnclar(x0,x0.monto)}marcarBorrado(a.dataset.id);{const z=/^cierre-(\d{4}-\d{2})-(deuda|sumar)/.exec(a.dataset.id||"");if(z&&S.cierres)S.cierres[z[1]]=""}S.extras=S.extras.filter(x=>x.id!==a.dataset.id);guardar();toast("Ingreso borrado");break;
     case "del-ahorro": {const x0=S.ahorro.find(x=>x.id===a.dataset.id);if(x0&&!/^cierre-/.test(x0.id))reAnclar(x0,-x0.monto)}marcarBorrado(a.dataset.id);S.ahorro=S.ahorro.filter(x=>x.id!==a.dataset.id);guardar();toast("Movimiento borrado");break;
     case "abrir-registro": if(area==="vida"){if(vtab==="compras"){abrirCompraNueva();break}if(vtab==="habitos"&&!vEnfoqueAbierto()){abrirHabito(null);break}if(vtab==="metas"&&!vMeta){abrirMeta(null);break}if(vtab==="proyectos"&&!vProy){abrirProyecto(null);break}abrirTarea(null,{fecha:vtab==="hoy"&&vDia?vDia:"",proyecto:vtab==="proyectos"&&vProy?vProy:"",meta:vtab==="metas"&&vMeta?vMeta:""});break}abrirRegistro(a.dataset.tipo);break;
     case "reg-tipo": regTipo=a.dataset.t;refrescarRegistro();break;
@@ -2030,6 +2055,9 @@ document.addEventListener("click",async e=>{
     case "add-espera":{const it=(val("e-item")||"").trim();if(!it)return toast("¿Qué quieres comprar?");S.espera.push({id:uid(),creado:Date.now(),item:it,precio:num(val("e-precio")),estado:"esperando"});guardar();toast("En espera. Vuelve en 48 horas.");break}
     case "descartar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="descartado";x.cerrado=hoy()}guardar();if(cel().espera&&x){celebrar("normal","¡Decisión ganadora!",$$(x.precio)+" que siguen en tu bolsillo");break}toast("¡Bien! "+$$(x?.precio)+" que no salen de tu bolsillo.");break}
     case "comprar":{const x=S.espera.find(e=>e.id===a.dataset.id);if(x){x.estado="comprado";x.cerrado=hoy();S.gastos.push({id:uid(),ts:Date.now(),fecha:hoy(),cat:"Otro",monto:x.precio,medio:"debito",nota:x.item})}guardar();toast("Anotado como gasto con débito");break}
+    case "sin-ahorro":{const mk=a.dataset.mk,on=a.dataset.v==="1",q=a.dataset.q;if(tab==="presupuesto"&&presDraft)try{leerPresDraft()}catch(e){}
+      for(const [k,c0] of [["fondo","sinFondo"],["metas","sinMetas"]])if(q===k||q==="todo"){const o=S.config[c0]=S.config[c0]||{};if(on&&(k==="fondo"?num(S.config.fondoMensual)>0:metasSinPausa(mk)>0))o[mk]=true;else delete o[mk]}
+      guardar();sonUI("ok");toast(on?`Listo: en ${nomMes(mk)} no se aparta plata para ${q==="fondo"?"el fondo":q==="metas"?"las metas":"ahorrar"}. Tus ahorros quedan igual`:`El ahorro de ${nomMes(mk)} vuelve al plan`,4000);break}
     case "sin-abono":{const mk=a.dataset.mk;S.config.sinAbono=S.config.sinAbono||{};if(a.dataset.v==="1")S.config.sinAbono[mk]=true;else delete S.config.sinAbono[mk];guardar();sonUI("ok");toast(a.dataset.v==="1"?"Listo: este mes solo mínimos. Esa plata vuelve a tu presupuesto":"El abono extra vuelve al plan de este mes");break}
     case "exportar":{
       const txt=JSON.stringify(S,null,1);const nombre="respaldo-plan-tarjetas-"+hoy()+".json";
@@ -2127,10 +2155,10 @@ function presRango(ini,n){let t=0;const m={};const d=parseD(ini);for(let i=0;i<M
 function datosInforme(ini,fin){
   if(ini&&fin&&fin<ini)[ini,fin]=[fin,ini];
   const enF=f=>f>=ini&&f<=fin;const en=x=>typeof x==="string"?enF(x):enF(fechaEf(x));const c=S.config;
-  const ajustes=S.gastos.filter(g=>en(g)&&g.ajuste);
+  const ajustes=S.gastos.filter(g=>en(g)&&g.ajuste&&!g.traspaso);
   const gastos=S.gastos.filter(g=>en(g)&&!g.ajuste);
   const cash=gastos.filter(g=>g.medio!=="credito"), cred=gastos.filter(g=>g.medio==="credito");
-  const extras=S.extras.filter(x=>en(x));
+  const extras=S.extras.filter(x=>en(x)&&!x.traspaso); /* el sobrante de otro mes no es un ingreso nuevo */
   const ingFijos=[], fijPag=[];
   for(const mk of [...new Set([mesAnt(ini.slice(0,7)),...mesesEntre(ini,fin)])]){
     const rec=S.ingresosRecibidos[mk]||{}, fp=S.fijosPagados[mk]||{};
@@ -2539,7 +2567,7 @@ function planNotificaciones(){
     if(N.fijos)for(const x of S.config.fijos){if(fijoActivo(x,mkM)&&Math.min(num(x.dia),ultM)===diaM){lineas.push(fijoTarjeta(x)?`Mañana se cobra ${x.n} (${$$(x.v)}) a ${nombreDeuda(x.tarjeta)}. Márcalo en Mes para que quede en la tarjeta.`:`Mañana se paga ${x.n} (${$$(x.v)}). Márcalo en Mes cuando lo pagues.`);titulo=titulo||"Pago de mañana"}}
     if(N.sueldo)for(const x of S.config.ingresos){const ult=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(Math.min(num(x.dia)||0,ult)===dia){if(num(x.dia)>=20){const sig=new Date(dt.getFullYear(),dt.getMonth()+1,1);const nm=MESES_L[sig.getMonth()];const prim=S.deudas.filter(d=>deudaIniciada(d,hoy(sig).slice(0,7))&&saldoActual(d.id)>0).map(d=>num(d.vence)).sort((a,b)=>a-b)[0];lineas.push(`Hoy llega ${x.n}: es tu plata de ${nm}. Márcalo en Inicio con “Ya me llegó”. Las deudas de ${nm} se pagan desde el 1${prim?` (la primera vence el ${prim})`:""}.`)}else lineas.push(`Hoy llega ${x.n}. Márcalo como recibido y paga tus deudas con lo que dice Inicio.`);titulo=titulo||"Día de pago"}}
     if(N.venc&&dia===1&&S.deudas.some(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0)){lineas.push(`Empieza ${MESES_L[dt.getMonth()]}: si ya te llegó el sueldo, paga hoy tus deudas. Inicio te dice cuánto va a cada una.`);titulo=titulo||"Hoy se pagan las deudas"}
-    {const ultD=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(N.fondoFin!==false&&dia===ultD&&!(S.cierres||{})[mk]){const esHoyMes=mk===mkHoy();const q=esHoyMes?quedaMes(mk):0;if(!esHoyMes||q>=1000)lineas.push(`Último día de ${MESES_L[dt.getMonth()]}${q>0?`: según lo que anotaste te quedan ${$$(q)}`:""}. Si no los vas a gastar, pásalos al fondo de emergencia desde Inicio.`);titulo=titulo||"Cierre de mes"}}
+    {const ultD=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(N.fondoFin!==false&&dia===ultD&&!(S.cierres||{})[mk]){const esHoyMes=mk===mkHoy();const q=esHoyMes?quedaMes(mk):0;if(!esHoyMes||q>=1000)lineas.push(`Último día de ${MESES_L[dt.getMonth()]}${q>0?`: según lo que anotaste te quedan ${$$(q)}`:""}. Si te sobran, desde mañana decides en Inicio: sumarlos al disponible del mes nuevo, abonarlos a deudas o guardarlos.`);titulo=titulo||"Cierre de mes"}}
     if(N.renta!==false&&dt.getMonth()===1&&(dia===1||dia===15)){lineas.push(`Renta ${dt.getFullYear()-1}: pide tus certificados (empleador, bancos, cesantías, pensión y tarjetas) y márcalos en Ajustes › Renta.`);titulo=titulo||"Certificados para la renta"}
     try{if(dt.getDay()===num(vcfg().diaOrden)&&porOrdenar().length){lineas.push(`Hoy es tu día de ordenar pendientes (${porOrdenar().length}). Abre Vida › Pendientes y toca "Ordenar ahora".`);titulo=titulo||"Día de ordenar"}}catch(e){}
     try{const fM=hoy(man);const ts=(S.vTareas||[]).filter(t=>!t.hecha&&t.fecha===fM);if(ts.length){lineas.push(`Mañana en Vida: ${ts.length===1?"1 tarea":ts.length+" tareas"} (${ts.slice(0,3).map(t=>t.t).join(", ")}${ts.length>3?"…":""}).`);titulo=titulo||"Tu día de mañana"}}catch(e){}
@@ -2664,7 +2692,7 @@ function mezclar(a,b){
   // presupuestos por mes: gana el que se cambió más recientemente en cada mes
   {const A=viejo.presMes||{},B=nuevo.presMes||{},o={};for(const mk of [...new Set([...Object.keys(A),...Object.keys(B)])].sort()){const a=A[mk],b=B[mk];o[mk]=!a?b:!b?a:((a.t||0)>(b.t||0)?a:b)}r.presMes=o}
   // cierres de mes hechos en dos aparatos sin conexión: se queda solo el que ganó
-  for(const k of ["extras","ahorro","gastos","pagos"])r[k]=r[k].filter(x=>{const m=/^cierre-(\d{4}-\d{2})-(deuda|fondo|cubrir|faltante|nada)/.exec(x.id||"");return !m||!r.cierres[m[1]]||r.cierres[m[1]]===m[2]});
+  for(const k of ["extras","ahorro","gastos","pagos"])r[k]=r[k].filter(x=>{const m=/^cierre-(\d{4}-\d{2})-(deuda|sumar|fondo|cubrir|faltante|nada)/.exec(x.id||"");return !m||!r.cierres[m[1]]||r.cierres[m[1]]===m[2]});
   r.ultimoRespaldo=[a.ultimoRespaldo,b.ultimoRespaldo].filter(Boolean).sort().pop()||null;
   r.actualizado=Math.max(a.actualizado||0,b.actualizado||0);
   return r;
@@ -2716,12 +2744,24 @@ async function sincronizar(){
 }
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")programarSync(300)});
 setInterval(()=>{if(document.visibilityState==="visible")programarSync(0)},120000);
+/* --- conectar otro aparato con un enlace: lleva solo la dirección de la base, nunca correo, contraseña ni datos --- */
+const PAGINA="https://felipeftw029.github.io/mi-plan/";
+function hostBase(u){try{const x=new URL(u);return x.protocol==="https:"&&/\.(firebasedatabase\.app|firebaseio\.com)$/.test(x.hostname)&&!x.username?x.hostname:""}catch(e){return ""}}
+function enlaceConectar(){const c=syncCfg();if(!c.apiKey||!hostBase(c.dbUrl))return "";return PAGINA+"#conectar="+btoa(JSON.stringify([c.apiKey,c.dbUrl])).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function leerEnlace(t){const m=/#conectar=([\w-]+)/.exec(String(t||""));if(!m)return null;try{const a=JSON.parse(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")));if(Array.isArray(a)&&/^[\w-]{20,80}$/.test(a[0])&&typeof a[1]==="string"&&hostBase(a[1]))return {apiKey:a[0],dbUrl:a[1]}}catch(e){}return {malo:true}}
+let _enlace=null;
+/* al abrir la página con el enlace. Nunca reemplaza una sincronización que ya esté activa */
+function abrirEnlace(){if(!puedeSync()||!/#conectar=/.test(location.hash))return false;const L=leerEnlace(location.hash);try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  setArea("fin");tab="mas";ajuste="sync";render();if(!L||L.malo){toast("El enlace está incompleto. Cópialo de nuevo desde el otro aparato",5000);return true}
+  const c=syncCfg();const igual=c.apiKey===L.apiKey&&c.dbUrl===L.dbUrl;if(c.uid){toast(igual?"Este aparato ya está conectado ✓":"Este aparato ya sincroniza con otra base. Cierra sesión primero si quieres cambiarla",5000);return true}
+  if(igual)return true;_enlace=L;abrirModal(`<h2>¿Conectar este aparato?</h2><p class="small muted">Se conectará a <b>${esc(hostBase(L.dbUrl))}</b>. Continúa solo si este enlace lo creaste tú. Después entras con tu correo y contraseña de siempre.</p><button class="btn" data-act="sy-enlace-si">Sí, conectar</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);return true}
 /* --- pantalla de ajustes --- */
 function subSync(){
   if(!puedeSync())return `<div class="card"><h2>Sincronización</h2><p class="small muted" style="margin:0">Esta vista (dentro de Claude) no puede conectarse con Firebase. Usa la app instalada (APK) o la página web: <b>felipeftw029.github.io/mi-plan</b>.</p></div>`;
   const c=syncCfg();
   if(!c.apiKey||!c.dbUrl)return `<div class="card"><h2>Conectar con Firebase</h2>
     <p class="small muted" style="margin:0">Sigue la guía que te di (crear el proyecto, activar correo y contraseña, crear la base de datos y sus reglas). Al final Firebase te muestra un bloque que empieza con <b>const firebaseConfig = {</b>. Cópialo completo y pégalo aquí.</p>
+    <div class="note" style="margin:10px 0">¿Ya usas la app en otro aparato? Allá entra a <b>Ajustes › Sincronizar celular y tablet › Conectar otro aparato</b>, copia el enlace y ábrelo aquí, o pégalo en este cuadro.</div>
     <textarea id="sy-cfg" rows="8" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, databaseURL: &quot;https://…firebasedatabase.app&quot;, … };"></textarea>
     <button class="btn" data-act="sy-cfg">Guardar configuración</button></div>`;
   if(!c.uid)return `<div class="card"><h2>Tu cuenta de sincronización</h2>
@@ -2739,6 +2779,7 @@ function subSync(){
     <p class="small muted" style="margin:4px 0 0">${esc(_syncEstado||"")}${ult?` · última: ${fmtF(hoy(ult))} ${pad(ult.getHours())}:${pad(ult.getMinutes())}`:""}</p>
     <p class="small muted" style="margin:8px 0 0">Lo que anotes aquí aparece en tus otros aparatos en segundos (o cuando vuelva el internet). Si anotas en los dos sin conexión, se mezclan sin perder nada.</p>
     <button class="btn" data-act="sy-ahora">Sincronizar ahora</button>
+    <button class="btn sec" data-act="sy-enlace">🔗 Conectar otro aparato</button>
     <details class="sy-pass"><summary class="btn sec" style="list-style:none;text-align:center">🔑 Cambiar contraseña</summary>
       <label>Contraseña actual</label><input id="sy-pa" type="password" autocomplete="current-password">
       <label>Contraseña nueva (mínimo 6 caracteres)</label><input id="sy-pn" type="password" autocomplete="new-password">
@@ -3615,7 +3656,7 @@ function consejosPro(R,Rp,D,I){
   // ---------- ahorro
   T(()=>{for(const m of (S.metas||[])){const s=metaSaldo(m.id);if(num(m.meta)<=0)continue;if(s>=num(m.meta))add("ahorro",74,"logro","🏖️",`Meta "${m.n}" completa: ${$$(s)}`,`${m.fecha?`Está lista para ${nomMes(m.fecha)}. `:""}No la gastes en otra cosa: cuando la uses, retírala desde Ahorro para que tu disponible quede bien.`);else if(m.fecha){const n=Math.max(1,difMeses(mk,m.fecha));add("ahorro",52,"info","🏖️",`A "${m.n}" le faltan ${$$(num(m.meta)-s)}`,`Son ${$$((num(m.meta)-s)/n)} al mes para llegar en ${nomMes(m.fecha)}.`)}}});
   T(()=>{if(!vivas.length)return;const g=(S.metas||[]).reduce((a,m)=>a+metaSaldo(m.id),0),f=fondoSaldo();if(g>=500000&&top.tasa>.012)add("ahorro",45,"info","🤔",`Tienes ${$$(g)} en metas y ${$$(deudaT)} en tarjetas`,`Guardada, esa plata rinde menos del 1% al mes; en ${top.n} cuesta ${(top.tasa*100).toFixed(2).replace(".",",")}% (${$$(Math.min(g,saldoActual(top.id))*top.tasa)} mensuales). Si la meta tiene fecha y te importa, está bien: solo tenlo claro. El fondo de emergencia${f>0?` (${$$(f)})`:""} sí conviene dejarlo quieto.`)});
-  T(()=>{if(!esMes||sueldo<=0)return;const a=R.tAhorro;if(a>0)add("ahorro",48,"logro","🌱",`Guardaste ${pc(a,R.tIng)}% de lo que entró`,`${$$(a)} netos entre fondo y metas. Lo que se guarda el mismo día que entra la plata es lo que se queda.`);else if(dias>15&&S.config.fondoMensual>0)add("ahorro",50,"habito","🌱","Este mes no has guardado nada",`Aunque sean ${$$(Math.min(50000,S.config.fondoMensual))}, mantener el hábito vale más que el monto.`)});
+  T(()=>{if(!esMes||sueldo<=0)return;const a=R.tAhorro;if(a>0)add("ahorro",48,"logro","🌱",`Guardaste ${pc(a,R.tIng)}% de lo que entró`,`${$$(a)} netos entre fondo y metas. Lo que se guarda el mismo día que entra la plata es lo que se queda.`);else if(dias>15&&S.config.fondoMensual>0&&!sinFondoMes(mkHoy()))add("ahorro",50,"habito","🌱","Este mes no has guardado nada",`Aunque sean ${$$(Math.min(50000,S.config.fondoMensual))}, mantener el hábito vale más que el monto.`)});
   // ---------- fijos
   T(()=>{const E=pagosMensuales();if(E.length)add("fijos",70,"habito","📎",`${E.length===1?"Hay un pago que parece mensual":"Hay "+E.length+" pagos que parecen mensuales"} y no ${E.length===1?"está":"están"} en tus fijos`,`${E.map(([k,v])=>`${k} ${$$(v[v.length-1].monto)}`).join(" · ")}. Si se ${E.length===1?"repite":"repiten"} cada mes, ${E.length===1?"agrégalo":"agrégalos"} en Ajustes › Gastos fijos: así la app ${E.length===1?"lo":"los"} aparta desde el día 1.`)});
   T(()=>{const f=totalFijosTodos();if(sueldo>0&&f>0){const p=pc(f,sueldo);add("fijos",p>50?58:29,p>50?"alerta":"logro","🏠",`Tus fijos son el ${p}% del sueldo`,p>50?`Lo recomendable es no pasar del 50%. Revisa cuál se puede renegociar o pausar.`:`Está por debajo del 50% recomendado. Tu margen está en el gasto habitual y en las deudas, no en los fijos.`)}});
@@ -3966,10 +4007,10 @@ function cuentaMes(mk){
   const cur=mkHoy(),c=S.config,P=proyeccion(),F=[];const add=(n,v)=>{if(Math.abs(v)>=1)F.push({n,v})};let gastado=0,ocas=0;
   if(mk===cur){const D=dispMes(mk),pe=pendientesMes(mk),rec=S.ingresosRecibidos[mk]||{};
     let min=0;if(P.este)for(const d of S.deudas){const x=P.este.r[d.id];const q=x.min-pagadoMes(d.id,mk);if(q>=1000)min+=q}
-    add("Entró"+(D.retiroNeto?" (con lo que sacaste del ahorro)":""),D.entra+D.retiroNeto);add("Sueldo que falta por marcar",c.ingresos.filter(x=>!rec[x.n]).reduce((a,x)=>a+num(x.v),0));
+    {const sl=sobranteLibre(mk);add("Entró"+(D.retiroNeto?" (con lo que sacaste del ahorro)":""),D.entra+D.retiroNeto-sl);add("Sobrante de "+nomMes(mesAnt(mk)),sl)}add("Sueldo que falta por marcar",c.ingresos.filter(x=>!rec[x.n]).reduce((a,x)=>a+num(x.v),0));
     add("Gastos fijos",-(D.fijPag+pe.fij));add("Pagos a tarjetas",-(D.tarj+min));add("Ahorro (fondo y metas)",-(D.aporteNeto+pe.ah));add("Ocasionales y ajustes que ya salieron",-D.ocT);gastado=D.varT}
   else{const m=+mk.slice(5);add("Tu sueldo",totalIngresosRec());add("Parte de la prima para el plan",(m===12?num(c.primaDic):m===6?num(c.primaJun):0)*num(c.pctPrima));
-    const f=P.filas.find(f=>f.y+"-"+pad(f.m)===mk);{const nu=S.config.fijos.filter(x=>x.desde===mk&&!fijoTarjeta(x)).map(x=>x.n);add("Gastos fijos"+(nu.length?` (con ${esc(nu.join(", "))}, que ${nu.length===1?"empieza":"empiezan"} ese mes)`:""),-totalFijos(mk))}add("Pagos mínimos de tarjetas",-(f?f.res.totMin:0));add("Ahorro (fondo y metas)",-(num(c.fondoMensual)+aporteMetasMes(mk)))}
+    const f=P.filas.find(f=>f.y+"-"+pad(f.m)===mk);{const nu=S.config.fijos.filter(x=>x.desde===mk&&!fijoTarjeta(x)).map(x=>x.n);add("Gastos fijos"+(nu.length?` (con ${esc(nu.join(", "))}, que ${nu.length===1?"empieza":"empiezan"} ese mes)`:""),-totalFijos(mk))}add("Pagos mínimos de tarjetas",-(f?f.res.totMin:0));add("Ahorro (fondo y metas)",-(fondoMes(mk)+aporteMetasMes(mk)))}
   {const b=mk>cur?cur:mesAnt(cur);if(!sinHistoria(iniMesFin(b)))ocas=S.gastos.filter(g=>g.medio!=="credito"&&!g.ajuste&&!g.fijo&&!esSemanal(g.cat)&&mesItem(g)===b).reduce((a,g)=>a+g.monto,0)}
   return {mk,cur:mk===cur,filas:F,para:F.reduce((a,x)=>a+x.v,0),gastado,ocas};
 }
@@ -3979,13 +4020,13 @@ function vivoTxt(sem,C){const x=cuentaCon(sem,C);const pc=C.para>0?Math.min(100,
   return `<div class="row"><span class="small">${x.falta?"No alcanza: te faltan":"Te quedan sin asignar"}</span><b class="num" style="font-size:20px;color:var(${x.falta?"--bad":"--ok"})">${$$(Math.abs(x.queda))}</b></div><div class="bar ${x.falta?"bad":pc>90?"warn":""}" style="margin:4px 0"><i style="width:${pc}%"></i></div><div class="row small muted"><span>Presupuesto ${$$(x.tot)}</span><span>Alcanza para ${$$(Math.max(0,C.para))}</span></div>`}
 function cuentaTxt(sem,C,abierto){const x=cuentaCon(sem,C);const nm=nomMes(C.mk);const sw=num(S.config.semanas)||4.33;const A=C.cur?datosAvanceMes(C.mk):null;
   let h=`<details class="pres-cuenta" ${abierto?"open":""} style="margin-top:10px"><summary class="small"><b>De dónde sale esta cuenta</b></summary><table style="margin-top:6px">${C.filas.map(f=>`<tr><td>${f.n}</td><td class="num">${f.v<0?"−":""}${$$(Math.abs(f.v))}</td></tr>`).join("")}
-   <tr><td><b>Para el día a día de ${nm}</b></td><td class="num"><b>${C.para<0?"−":""}${$$(Math.abs(C.para))}</b></td></tr><tr><td>Tu presupuesto</td><td class="num">−${$$(x.tot)}</td></tr>${x.nec>x.tot+1?`<tr><td>Ya gastaste más que eso</td><td class="num">−${$$(x.nec-x.tot)}</td></tr>`:""}<tr><td><b>${x.falta?"Te faltan":"Sin asignar"}</b></td><td class="num" style="color:var(${x.falta?"--bad":"--ok"})"><b>${$$(Math.abs(x.queda))}</b></td></tr></table></details>`;
+   <tr><td><b>Para el día a día de ${nm}</b></td><td class="num"><b>${C.para<0?"−":""}${$$(Math.abs(C.para))}</b></td></tr><tr><td>Tu presupuesto</td><td class="num">−${$$(x.tot)}</td></tr>${x.nec>x.tot+1?`<tr><td>Ya gastaste más que eso</td><td class="num">−${$$(x.nec-x.tot)}</td></tr>`:""}<tr><td><b>${x.falta?"Te faltan":"Sin asignar"}</b></td><td class="num" style="color:var(${x.falta?"--bad":"--ok"})"><b>${$$(Math.abs(x.queda))}</b></td></tr></table></details>`+btnPausaAhorro(C.mk);
   const p=t=>`<p class="small" style="margin:8px 0 0">${t}</p>`;
   if(x.falta){h+=p(C.para>C.gastado?`Lo máximo que alcanza es <b>${$$(C.para)} en el mes</b>${C.cur?` (ya gastaste ${$$(C.gastado)}, quedan ${$$(C.para-C.gastado)})`:`, unos ${$$(C.para/sw)} por semana`}.`:`Los pagos obligatorios de ${nm} ya se llevan todo: no queda plata para el día a día.`);
     if(C.para>C.gastado&&(!C.cur||A.hasta<=10))h+=`<button class="btn sec" data-act="pres-cuadrar" style="margin-top:8px">Bajar todo en proporción hasta que alcance</button>`}
   else if(x.queda>=1000){const d=[...S.deudas].filter(d=>saldoActual(d.id)>0).sort((a,b)=>a.orden-b.orden)[0];h+=p(d&&!sinAbonoMes(C.mk)?`Lo que quede sin asignar el plan lo usa como abono extra, empezando por ${esc(d.n)}.`:"Lo que quede sin asignar sigue en tu disponible.")}
   if(C.ocas>0)h+=p(`<span class="muted">Ojo: este presupuesto no incluye ocasionales (ropa, regalos, hogar…). ${C.cur?"El mes pasado":"En "+nomMes(mkHoy())} fueron ${$$(C.ocas)}: conviene dejar algo sin asignar.</span>`);
-  if(!C.cur){const q=quedaMes(mkHoy());h+=p(`<span class="muted">Los pagos de tarjetas son estimados hasta que anotes los extractos.${q>=1000?` No cuento los ${$$(q)} que aún tienes de ${nomMes(mkHoy())}.`:""} Tampoco cuento tus ahorros.</span>`)}
+  if(!C.cur){const q=quedaMes(mkHoy());h+=p(`<span class="muted">Los pagos de tarjetas son estimados hasta que anotes los extractos.${q>=1000?` No cuento los ${$$(q)} que aún tienes de ${nomMes(mkHoy())}: si te sobran, al cierre puedes sumarlos a ${nm}.`:""} Tampoco cuento tus ahorros.</span>`)}
   return h}
 function impactoTxt(t,L){const sem=S.config.semanas;const emk=edMk();const ref=presEd==="sig"?totalSemanal(emk):totalSemanal();const d=t-ref;const esMes=presUni==="mes";
   const dTxt=d&&Math.abs(d)>=1?` <span style="color:${d>0?"var(--bad)":"var(--ok)"}">(${d>0?"+":"−"}${esMes?$$(Math.abs(d)*sem)+" al mes":$$(Math.abs(d))+" por semana"}${presEd==="sig"?" frente a "+nomMes(mkHoy()):""})</span>`:"";
@@ -4160,17 +4201,19 @@ function metasActivas(){return (S.metas||[]).filter(m=>!m.cerrada)}
 function metaSaldo(id){return S.ahorro.filter(x=>x.meta===id).reduce((a,x)=>a+x.monto,0)}
 function metaFondo(){const v=num(S.config.metaFondo);return v>0?v:Math.round(totalFijosTodos()*3/50000)*50000}
 function mesesHasta(mkObj){return mkObj?Math.max(1,difMeses(mkHoy(),mkObj)+1):null}
-function aporteSugerido(m){const falta=Math.max(0,num(m.meta)-metaSaldo(m.id));const n=mesesHasta(m.fecha);return n?Math.ceil(falta/n/1000)*1000:0}
+function aporteSugerido(m){const falta=Math.max(0,num(m.meta)-metaSaldo(m.id));let n=mesesHasta(m.fecha);if(n>1&&sinMetasMes(mkHoy()))n--;return n?Math.ceil(falta/n/1000)*1000:0}
 function aporteMeta(m){return num(m.aporte)>0?num(m.aporte):aporteSugerido(m)}
 /* cuánto de las metas entra en el presupuesto de un mes (para el plan de deudas) */
-function aporteMetasMes(mk){let t=0;const cur=mkHoy();
-  for(const m of metasActivas()){if(m.fuera)continue;const ap=aporteMeta(m);if(ap<=0)continue;const falta=num(m.meta)-metaSaldo(m.id);if(falta<=0)continue;
-    if(mk===cur){t+=ap;continue}const n=Math.ceil(falta/ap);const ya=S.ahorro.filter(x=>x.meta===m.id&&x.monto>0&&mesItem(x)===cur).reduce((a,x)=>a+x.monto,0);
-    const nEf=Math.ceil(Math.max(0,falta-(ap-ya>0?ap-ya:0))/ap);if(difMeses(cur,mk)<=nEf)t+=ap}
+function aporteMetasMes(mk){let t=0;const cur=mkHoy(),pc=sinMetasMes(cur);if(mk!==cur&&sinMetasMes(mk))return 0;
+  let saltos=0;for(const k in S.config.sinMetas||{})if(S.config.sinMetas[k]&&k>cur&&k<mk)saltos++;
+  for(const m of metasActivas()){if(m.fuera)continue;const ap=aporteMeta(m);if(ap<=0)continue;const falta=num(m.meta)-metaSaldo(m.id);const ya=S.ahorro.filter(x=>x.meta===m.id&&x.monto>0&&mesItem(x)===cur).reduce((a,x)=>a+x.monto,0);
+    if(mk===cur&&pc){t+=Math.min(ap,ya);continue}if(falta<=0)continue;
+    if(mk===cur){t+=ap;continue}
+    const nEf=Math.ceil(Math.max(0,falta-(!pc&&ap-ya>0?ap-ya:0))/ap);if(difMeses(cur,mk)-saltos<=nEf)t+=ap}
   return t}
-function pendienteMetasMes(mk){let t=0;for(const m of metasActivas()){if(m.fuera)continue;const ap=aporteMeta(m);const falta=num(m.meta)-metaSaldo(m.id);if(ap<=0||falta<=0)continue;
+function pendienteMetasMes(mk){let t=0;if(sinMetasMes(mk))return 0;for(const m of metasActivas()){if(m.fuera)continue;const ap=aporteMeta(m);const falta=num(m.meta)-metaSaldo(m.id);if(ap<=0||falta<=0)continue;
   const ya=S.ahorro.filter(x=>x.meta===m.id&&x.monto>0&&mesItem(x)===mk).reduce((a,x)=>a+x.monto,0);t+=Math.min(falta,Math.max(0,ap-ya))}return t}
-function etaMeta(m){const falta=num(m.meta)-metaSaldo(m.id);if(falta<=0)return "lista";const ap=aporteMeta(m);if(ap<=0)return null;const n=Math.ceil(falta/ap);const [y,mm]=mkHoy().split("-").map(Number);const d=new Date(y,mm-1+n-1,1);return {y:d.getFullYear(),m:d.getMonth()+1,n}}
+function etaMeta(m){const falta=num(m.meta)-metaSaldo(m.id);if(falta<=0)return "lista";const ap=aporteMeta(m);if(ap<=0)return null;const n=Math.ceil(falta/ap)+(sinMetasMes(mkHoy())?1:0);const [y,mm]=mkHoy().split("-").map(Number);const d=new Date(y,mm-1+n-1,1);return {y:d.getFullYear(),m:d.getMonth()+1,n}}
 let ahorroSub="ahorro",metaEd=null;
 function serieAhorro(){
   const movs=[...S.ahorro].sort((a,b)=>a.fecha<b.fecha?-1:1);if(!movs.length)return null;const ini=movs[0].fecha.slice(0,7);let ms=mesesEntre(ini+"-01",hoy());if(ms.length<2)ms=[mesAnt(ms[0]),...ms];ms=ms.slice(-12);
@@ -4184,6 +4227,7 @@ function vAhorro(){
   h+=`<div class="card hero"><div class="small" style="opacity:.75">Tu ahorro total</div><div class="huge" style="margin:4px 0 2px">${$$(f+enMetas)}</div>
     <div class="small" style="opacity:.85">Fondo de emergencia ${$$(f)}${act.length?` · metas ${$$(enMetas)}`:""}</div>
     <div class="row small" style="margin-top:12px;opacity:.85"><span>Este mes: ${esteMes>=0?"+":"−"}${$$(Math.abs(esteMes))}</span><span>${fij>0?`Cubre ${(f/fij).toFixed(1)} meses de gastos fijos`:""}</span></div></div>`;
+  {const A=htmlPausaAhorro(mk),B=htmlPausaAhorro(mesSig(mk));if(A||B)h+=`<div class="card" id="pausa-ahorro"><h2>¿Vas a ahorrar este mes?</h2><p class="small muted" style="margin:0 0 8px">Si pausas un mes, esa plata queda en tu disponible y no se te pide. Lo que ya tienes ahorrado no se toca.</p>${A?`<div class="tag" style="margin-top:4px">${nomMes(mk)}</div><div class="stack">${A}</div>`:""}${B?`<div class="tag">${nomMes(mesSig(mk))}</div><div class="stack">${B}</div>`:""}</div>`}
   // fondo
   const pf=mf>0?Math.min(100,f/mf*100):0;
   h+=`<div class="card"><h2>🛟 Fondo de emergencia</h2><div class="donabox">${svgDona([{n:"Ahorrado",v:Math.max(0,f),c:COLS[4]},{n:"Falta",v:Math.max(0,mf-f),c:"var(--chip)"}],{size:130,grosor:16,centro:Math.round(pf)+"%",sub:"de la meta"})}
@@ -5085,8 +5129,9 @@ try{const _a=planRecienAplicado;asegurarPresMes();if(planRecienAplicado&&planRec
 recuperarBorrador();
 try{sincronizarAvisos()}catch(e){}
 /* al abrir: pantalla de inicio (o la sección que elegiste). En pruebas automáticas se entra directo a Finanzas. */
-try{const V=vcfg();const auto=navigator.webdriver||window.__sinHub;if(!auto){if(V.abrirEn==="vida"){setArea("vida");render()}else if(V.abrirEn==="hub")abrirHub(V.intro&&nivelAnim()!=="apagada");else setArea("fin")}else setArea("fin")}catch(e){}
-popAlAbrir();
+let _conEnlace=false;try{_conEnlace=abrirEnlace()}catch(e){}addEventListener("hashchange",()=>{try{abrirEnlace()}catch(e){}});
+if(!_conEnlace)try{const V=vcfg();const auto=navigator.webdriver||window.__sinHub;if(!auto){if(V.abrirEn==="vida"){setArea("vida");render()}else if(V.abrirEn==="hub")abrirHub(V.intro&&nivelAnim()!=="apagada");else setArea("fin")}else setArea("fin")}catch(e){}
+if(!_conEnlace)popAlAbrir();
 if(ES_WEB&&"serviceWorker" in navigator){addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
 </script>
 </body>
