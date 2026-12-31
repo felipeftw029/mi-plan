@@ -671,11 +671,12 @@ let _confAlto=null;
 function montoRaro(m,donde){if(m<=20000000){if(m>=50||!(m>0))return false;return !confirma2(donde+m,`¿Seguro? ${$$(m)} es muy poquito.`)}const k=donde+':'+m;if(_confAlto&&_confAlto.k===k&&Date.now()-_confAlto.t<6000){_confAlto=null;return false}_confAlto={k,t:Date.now()};toast(`¿Seguro? ${$$(m)} es un monto muy alto. Toca guardar otra vez para confirmarlo.`,5000);return true}
 /* pide tocar otra vez para confirmar algo raro; un doble toque rápido no cuenta como confirmación */
 let _conf2=null;
-function confirma2(k,msg){const t=performance.now();if(_conf2&&_conf2.k===k&&t-_conf2.t>600&&t-_conf2.t<12000){_conf2=null;return true}if(!_conf2||_conf2.k!==k||t-_conf2.t>=12000)_conf2={k,t};toast(msg+" Toca Guardar otra vez para confirmar.",7000);return false}
+function confirma2(k,msg){const t=performance.now();if(_conf2&&_conf2.k===k&&t-_conf2.t>600&&t-_conf2.t<12000){_conf2=null;return true}if(!_conf2||_conf2.k!==k||t-_conf2.t>=12000)_conf2={k,t};toast(msg+" Toca el mismo botón otra vez para confirmar.",7000);return false}
 /* revisa un pago a tarjeta antes de guardarlo */
 function pagoOk(pg){const d=deuda(pg.deuda);if(!d){toast("Elige la tarjeta");return false}if(pg.fecha>hoy()){toast("La fecha es futura: anota el pago el día que lo hagas",4500);return false}
   const a=[],s=saldoActual(pg.deuda);if(pg.monto>20000000)a.push(`${$$(pg.monto)} es un monto muy alto.`);else if(pg.monto<50)a.push(`${$$(pg.monto)} es muy poquito.`);
   if(trasSaldo(pg,ultimoSaldo(pg.deuda))&&pg.monto>s*1.03+1000)a.push(s<1?`Según la app, ${d.n} ya está en cero.`:`En ${d.n} solo debes ${$$(s)}.`);
+  try{const L=proximosPagos(),yo=L.find(x=>x.d.id===pg.deuda),ot=L.find(x=>x.d.id!==pg.deuda&&x.falta>=1000&&Math.abs(x.falta-pg.monto)<=x.falta*.02);if(yo&&ot&&yo.falta<1000)a.push(`${d.n} ya está al día y ese valor es el que falta en ${ot.d.n}.`)}catch(e){}
   const rep=S.pagos.find(p=>p.deuda===pg.deuda&&!p.previo&&Math.abs(p.monto-pg.monto)<1&&Math.abs(diasEntre(p.fecha,pg.fecha))<=3);if(rep)a.push(`Ya anotaste ${$$(rep.monto)} a ${d.n} el ${fechaCorta(rep.fecha)}.`);
   if(diasEntre(pg.fecha,hoy())>120)a.push(`La fecha es del ${fmtF(pg.fecha)}.`);
   return !a.length||confirma2(pg.deuda+"|"+pg.monto+"|"+pg.fecha,"¿Seguro? "+a.join(" "))}
@@ -1176,7 +1177,7 @@ function vInicio(){
   const now=new Date();const dia=now.getDate();
   const r=racha();
   const libre=P.libreEn?mesNombre(P.libreEn.y,P.libreEn.m):"más de 10 años";
-  let h=avisoRespaldo()+avisoDuplicados()+avisoProximoPago()+avisosMes()+avisoArmarPresupuesto()+avisoPlanificar();
+  let h=avisoExtractoMal()+avisoCobros()+avisoRespaldo()+avisoDuplicados()+avisoProximoPago()+avisosMes()+avisoArmarPresupuesto()+avisoPlanificar();
   const mkH0=mkHoy();const DM=dispMes(mkH0);const W=semanaInfo(0);
   h+=`<div data-sec="plata">`;
   h+=`<div class="card"><h2>Tu plata hoy</h2>
@@ -1248,6 +1249,23 @@ function vInicio(){
   return h;
 }
 
+let extOk=null;
+/* cuánto debería decir el extracto de una tarjeta en esa fecha de corte, según lo anotado (sin contar el extracto "ex") */
+function esperadoCorte(id,corte,ex){const bk=S.saldos;try{S.saldos=bk.filter(x=>x!==ex);const post=(L,f)=>L.filter(x=>x.deuda===id&&!x.previo&&x.fecha>corte&&f(x)).reduce((a,x)=>a+x.monto,0);
+  return Math.max(0,saldoActual(id,true)+post(S.pagos,()=>true)-post(S.gastos,g=>g.medio==="credito"))}finally{S.saldos=bk}}
+/* ¿el total anotado en una tarjeta se parece mucho más al de otra? devuelve esa otra */
+function otraTarjeta(id,total,corte,ex){const propio=esperadoCorte(id,corte,ex);if(!(total>0)||propio<1000||Math.abs(total-propio)<=propio*.25)return null;
+  let m=null;for(const d of S.deudas){if(d.id===id)continue;const e=esperadoCorte(d.id,corte,ex);if(e<1000)continue;const q=Math.abs(total-e)/e;if(q<=.06&&(!m||q<m.q)&&!S.saldos.some(x=>x!==ex&&x.deuda===d.id&&x.corte&&Math.abs(diasEntre(x.corte,corte))<15))m={d,q,e}}return m?{...m,propio}:null}
+function extractosMal(){const ok=S.config.dupOk||{},L=[];for(const x of S.saldos){if(!x.corte||!(x.total>0)||diasEntre(x.corte,hoy())>50||ok["ext|"+x.id])continue;if(S.saldos.some(z=>z!==x&&z.deuda===x.deuda&&z.corte&&z.corte>x.corte))continue;const o=otraTarjeta(x.deuda,x.total,x.corte,x);if(o)L.push([x,o])}return L}
+function avisoExtractoMal(){try{return extractosMal().map(([x,o])=>`<div class="note warn ext-mal"><b>⚠️ Un extracto parece estar en la tarjeta equivocada</b><br>El de ${$$(x.total)} (corte ${fechaCorta(x.corte)}) está en <b>${esc(nombreDeuda(x.deuda))}</b>, que debía unos ${$$(o.propio)}. Coincide con <b>${esc(o.d.n)}</b> (${$$(o.e)}).<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="mini" data-act="ext-mover" data-id="${x.id}" data-deuda="${o.d.id}">Moverlo a ${esc(o.d.n)}</button><button class="mini" data-act="ext-ok" data-id="${x.id}">Está bien así</button></div></div>`).join("")}catch(e){return ""}}
+/* tarjeta que conviene tener elegida al abrir cada formulario */
+let extSel=null;
+function tarjetaExt(){if(extSel&&deuda(extSel))return extSel;try{const L=proximosPagos().filter(x=>x.salio&&!x.ex).sort((a,b)=>a.dd-b.dd);if(L.length)return L[0].d.id}catch(e){}return (S.deudas[0]||{}).id}
+function tarjetaPago(){try{const L=proximosPagos().filter(x=>x.falta>=1000).sort((a,b)=>a.dd-b.dd);if(L.length)return L[0].d.id}catch(e){}return (S.deudas[0]||{}).id}
+function htmlExtractos(){const L=S.saldos.filter(x=>x.corte).sort((a,b)=>a.corte<b.corte?1:a.corte>b.corte?-1:(b.ts||0)-(a.ts||0)).slice(0,24);if(!L.length)return "";
+  return `<details class="card" id="hist-ext"><summary>Extractos anotados (${L.length})</summary><p class="small muted">Si uno quedó en la tarjeta que no era, cámbiala aquí. Si lo borras, el saldo vuelve al del extracto anterior.</p><div class="list">${L.map(x=>`<div class="row"><div style="min-width:0"><b>${esc(nombreDeuda(x.deuda))}</b><div class="small muted">Corte ${fmtF(x.corte)} · total ${$$(x.total)}${x.minBanco?" · mínimo "+$$(x.minBanco):""}</div><select class="mini" data-ext="${x.id}" aria-label="Tarjeta de este extracto" style="margin-top:6px">${S.deudas.map(d=>`<option value="${d.id}" ${d.id===x.deuda?"selected":""}>${esc(d.n)}</option>`).join("")}</select></div><button class="mini" data-act="del-saldo" data-id="${x.id}">Borrar</button></div>`).join("")}</div></details>`}
+function moverExtracto(id,dd){const x=S.saldos.find(z=>z.id===id),d=deuda(dd);if(!x||!d||x.deuda===dd)return;const de=nombreDeuda(x.deuda);x.deuda=dd;x.mod=Date.now();guardar();toast(`Extracto movido de ${de} a ${d.n} ✓ ${d.n} queda en ${$$(saldoActual(dd))}`,6000)}
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.ext)moverExtracto(t.dataset.ext,t.value)});
 function calcExtracto(){const v=id=>(document.getElementById(id)||{}).value||"";const id=v("s-deuda");const total=num(v("s-saldo"));const corte=v("s-corte")||hoy();
   const pagosPost=S.pagos.filter(p=>p.deuda===id&&!p.previo&&p.fecha>corte).reduce((a,p)=>a+p.monto,0);
   const comprasPost=S.gastos.filter(g=>g.medio==="credito"&&g.deuda===id&&g.fecha>corte).reduce((a,g)=>a+g.monto,0);
@@ -1263,18 +1281,19 @@ function prevExtracto(){const E=calcExtracto();if(!E.id)return "";if(!(E.total>0
 function vPagos(){
   const now=hoy();
   let h=`<div class="card"><h2>Registrar un pago a tarjeta</h2>
-    <label>Tarjeta</label><select id="p-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)}</option>`).join("")}</select>
+    <label>Tarjeta</label><select id="p-deuda">${S.deudas.map(d=>`<option value="${d.id}" ${d.id===tarjetaPago()?"selected":""}>${esc(d.n)}</option>`).join("")}</select>
     <label>Monto</label><input id="p-monto" inputmode="numeric" placeholder="Ej. 500000">
-    ${selMp((S.deudas[0]||{}).id)}
+    ${selMp(tarjetaPago())}
     <label>Fecha</label><input id="p-fecha" type="date" value="${now}">
     <label>Nota (opcional)</label><input id="p-nota" placeholder="Ej. mínimo + abono a capital">
     <button class="btn" data-act="add-pago">Guardar pago</button></div>`;
   h+=`<div class="card" id="extracto"><h2>📄 Llegó el extracto</h2><p class="small muted" style="margin:0 0 6px">Copia del extracto el <b>pago total</b> (o "saldo total") y la <b>fecha de corte</b>. La app descuenta sola lo que pagaste y suma lo que compraste después del corte.</p>
-    <label>Tarjeta</label><select id="s-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)} (la app estima ${$$(saldoActual(d.id))})</option>`).join("")}</select>
+    <label>Tarjeta</label><select id="s-deuda">${S.deudas.map(d=>`<option value="${d.id}" ${d.id===tarjetaExt()?"selected":""}>${esc(d.n)} (la app estima ${$$(saldoActual(d.id))})</option>`).join("")}</select>
     <div class="grid2"><div><label>Pago total del extracto</label><input id="s-saldo" inputmode="numeric" placeholder="Ej. 6.480.000"></div><div><label>Fecha de corte</label><input id="s-corte" type="date" value="${hoy(new Date(Date.now()-5*864e5))}" max="${hoy()}"></div></div>
     <label>Pago mínimo del extracto (recomendado)</label><input id="s-min" inputmode="numeric" placeholder="La app lo usará como tu mínimo real">
     <div class="note small" id="s-prev" style="margin-top:10px">${prevExtracto()}</div>
     <button class="btn" data-act="add-saldo">Actualizar saldo</button></div>`;
+  h=avisoExtractoMal()+h+htmlExtractos();
   const pagos=[...S.pagos].sort((a,b)=>a.fecha<b.fecha?1:-1);
   h+=`<div class="tag">Historial de pagos</div><div class="card list">`;
   if(!pagos.length)h+=`<div class="muted small">Todavía no hay pagos registrados.</div>`;
@@ -1366,8 +1385,8 @@ function formRegistro(){
     h+=`<label>Tipo</label><div class="seg" id="r-ah">${["aporte","retiro"].map(m=>`<button data-act="reg-ah" data-m="${m}" class="${(regAh===m)?"on":""}">${m==="aporte"?"Aporte":"Retiro"}</button>`).join("")}</div>
       <label>¿${regAh==="retiro"?"De dónde sale":"A dónde va"}?</label><select id="r-ahm"><option value="">🛟 Fondo de emergencia (${$$(fondoSaldo())})</option>${metasActivas().map(m=>`<option value="${m.id}" ${regMeta===m.id?"selected":""}>${m.ic||"🎯"} ${esc(m.n)} (${$$(metaSaldo(m.id))})</option>`).join("")}</select>`;
   } else {
-    h+=`<label>Tarjeta</label><select id="r-deuda">${S.deudas.map(d=>`<option value="${d.id}">${esc(d.n)}</option>`).join("")}</select>`;
-    h+=selMp((S.deudas[0]||{}).id);
+    h+=`<label>Tarjeta</label><select id="r-deuda">${S.deudas.map(d=>`<option value="${d.id}" ${d.id===tarjetaPago()?"selected":""}>${esc(d.n)}</option>`).join("")}</select>`;
+    h+=selMp(tarjetaPago());
   }
   h+=`<label>Nota (opcional)</label><input id="r-nota">
     <label>Fecha</label><input id="r-fecha" type="date" value="${hoy()}">${t==="gasto"?bloqueFactura():""}
@@ -1892,8 +1911,9 @@ document.addEventListener("click",async e=>{
     case "sc-del":{leerSubcats();subsDe(scCat).splice(+a.dataset.i,1);guardar();break}
     case "sc-add":{leerSubcats();const n=(val("sc-nueva")||"").trim();if(!n)return toast("Escribe el nombre");const arr=subcats()[scCat]=subsDe(scCat);if(arr.some(x=>x.toLowerCase()===n.toLowerCase())){toast("Esa subcategoría ya existe");break}arr.push(n);guardar();toast("Agregada ✓");break}
     case "sc-guardar": leerSubcats();guardar();toast("Subcategorías guardadas ✓");break;
-    case "nt-tg":{const N=notifCfg();const k=a.dataset.k;N[k]=!N[k];if(k==="on"&&N.on&&window.Android?.permisoNotificaciones&&!window.Android.permisoNotificaciones())window.Android.pedirPermisoNotificaciones();guardar();if(k==="on")toast(N.on?"Recordatorios activados a las "+N.hora:"Recordatorios apagados");break}
+    case "nt-tg":{const N=notifCfg();const k=a.dataset.k;N[k]=k==="cobros"?N.cobros===false:!N[k];if(k==="on"&&N.on&&window.Android?.permisoNotificaciones&&!window.Android.permisoNotificaciones())window.Android.pedirPermisoNotificaciones();guardar();if(k==="on")toast(N.on?"Recordatorios activados a las "+N.hora:"Recordatorios apagados");break}
     case "nt-hora":{const N=notifCfg();const v=val("nt-hora");if(v){N.hora=v;guardar();toast("Te recordaré a las "+v)}break}
+    case "nt-cobro":{const N=notifCfg();const v=val("nt-cobro");if(v){N.horaCobro=v;guardar();toast("Te aviso de los cobros el día antes, a las "+v)}break}
     case "nt-permiso": window.Android?.pedirPermisoNotificaciones?.();break;
     case "nt-probar":{const pl=planNotificaciones();const k=Object.keys(pl).sort()[0];const x=k?pl[k]:{t:"Mi Plan",x:FRASES[0]};window.Android?.probarNotificacion?.(x.t,x.x);toast("Notificación enviada");break}
     case "modo-sem": leerEditorSemanal();S.config.modoSemanal=a.dataset.m;document.getElementById("sheet").innerHTML=editorSemanal();break;
@@ -2042,9 +2062,17 @@ document.addEventListener("click",async e=>{
     case "add-saldo":{if(!val("s-saldo"))return toast("Escribe el pago total del extracto");const E=calcExtracto();if(E.corte>hoy())return toast("La fecha de corte no puede ser futura");
       if(E.min>E.total+1)return toast(`El pago mínimo (${$$(E.min)}) no puede ser mayor que el pago total (${$$(E.total)}). Revisa si los cambiaste de casilla`,5500);
       const masN=S.saldos.find(x=>x.deuda===E.id&&x.corte&&x.corte>E.corte);
+      if(!masN&&extOk!==E.id+"|"+E.total){const o=otraTarjeta(E.id,E.total,E.corte),me=nombreDeuda(E.id);
+        if(o){abrirModal(`<h2>¿Este extracto es de ${esc(o.d.n)}?</h2><p class="small">Elegiste <b>${esc(me)}</b>, que debería estar cerca de ${$$(o.propio)}. Los ${$$(E.total)} se parecen a lo que debes en <b>${esc(o.d.n)}</b> (${$$(o.e)}).</p><button class="btn" data-act="ext-elegir" data-deuda="${o.d.id}">Sí, guardarlo en ${esc(o.d.n)}</button><button class="btn sec" data-act="ext-elegir" data-deuda="${E.id}">No, es de ${esc(me)}</button><button class="btn sec" data-act="cerrar">Cancelar</button>`);break}
+        const pr=esperadoCorte(E.id,E.corte);if(pr>=1000&&Math.abs(E.total-pr)>Math.max(500000,pr*.5)&&!confirma2("ex"+E.id+E.total,`¿Seguro? ${me} debería estar cerca de ${$$(pr)} y este extracto dice ${$$(E.total)}.`))break}
+      extOk=null;extSel=null;
       if(E.total>20000000&&!confirm(`¿El pago total es ${$$(E.total)}?`))break;
       S.saldos.push({id:uid(),ts:Date.now(),fecha:hoy(),deuda:E.id,saldo:E.nuevo,nota:`Extracto con corte ${fmtF(E.corte)}: total ${$$(E.total)}`+(E.pagosPost?` − pagos ${$$(E.pagosPost)}`:"")+(E.comprasPost?` + compras ${$$(E.comprasPost)}`:""),corte:E.corte,total:E.total,minBanco:E.min||undefined});
       const dif=E.nuevo-E.antes;guardar();toast(masN?`Guardado ✓ Ya tienes uno más nuevo (corte ${fechaCorta(masN.corte)}), así que tu saldo no cambia`:Math.abs(dif)<1000?"Saldo actualizado ✓ (coincidía)":`Saldo actualizado ✓ ${dif>0?"El banco cobró "+$$(dif)+" más de lo estimado":"Quedó "+$$(-dif)+" por debajo de lo estimado"}`,4000);break}
+    case "ext-mover": cerrarModal();moverExtracto(a.dataset.id,a.dataset.deuda);break;
+    case "ext-ok":{S.config.dupOk=S.config.dupOk||{};S.config.dupOk["ext|"+a.dataset.id]=1;guardar();toast("Listo, se queda como está");break}
+    case "ext-elegir":{cerrarModal();const q=document.getElementById("s-deuda");if(!q)break;q.value=a.dataset.deuda;extOk=a.dataset.deuda+"|"+num(val("s-saldo"));document.querySelector('[data-act="add-saldo"]').click();break}
+    case "del-saldo":{const x=S.saldos.find(z=>z.id===a.dataset.id);if(!x||!confirma2("ds"+x.id,`¿Borrar el extracto de ${nombreDeuda(x.deuda)} (${$$(x.total)})?`))break;marcarBorrado(x.id);S.saldos=S.saldos.filter(z=>z!==x);guardar();toast(`Extracto borrado. ${nombreDeuda(x.deuda)} queda en ${$$(saldoActual(x.deuda))}`,5000);break}
     case "sem": semOffset=Math.min(0,semOffset+Number(a.dataset.d));render();break;
     case "add-gasto":{const m=num(val("g-monto"));if(m<=0)return toast("Escribe el monto");const g={id:uid(),ts:Date.now(),fecha:val("g-fecha")||hoy(),cat:val("g-cat"),monto:m,medio,nota:val("g-nota")||""};let L0=null;if(medio==="credito"){g.deuda=val("g-deuda");g.cuotas=1;L0=proyeccion().libreEn}S.gastos.push(g);const ab=reAnclar(g,g.monto);medio="debito";guardar();if(g.medio==="credito")avisoCredito(g,L0);else{toast(ab?`Guardado ✓ ${txtAncla(ab)}`:"Gasto guardado ✓",ab?6000:0);setTimeout(()=>popTrasGasto(g),700)}break}
     case "dup-abrir": abrirDuplicados();break;
@@ -2556,6 +2584,21 @@ function montoPlanDeuda(d,mk,P){
     const f=P.filas.find(f=>f.y+"-"+pad(f.m)===mk);if(f){const x=f.res.r[d.id];const q=x.min+x.extra-pagadoMes(d.id,mk);return q>=1000?q:0}
   }catch(e){}return 0;
 }
+/* ---------- cobros de mañana: qué se cobra en la fecha f y sigue sin pagar ---------- */
+function cobrosDe(f,PP){const mk=f.slice(0,7),dia=+f.slice(8),ult=new Date(+f.slice(0,4),+f.slice(5,7),0).getDate(),fp=S.fijosPagados[mk]||{};const o=[];
+  for(const x of S.config.fijos){const d=Math.min(num(x.dia),ult);if(d!==dia||!(num(x.v)>0)||!fijoActivo(x,mk)||fp[x.n])continue;const t=fijoTarjeta(x);o.push({tipo:t?"credito":"cuenta",n:x.n,v:num(x.v),en:t?nombreDeuda(x.tarjeta):""})}
+  for(const d of S.deudas){if(!deudaIniciada(d,mk)||Math.min(num(d.vence),ult)!==dia)continue;const v=montoPlanDeuda(d,mk,PP);if(v>0)o.push({tipo:"deuda",n:d.n,v:Math.round(v)})}
+  const apartar=o.filter(x=>x.tipo!=="credito").reduce((a,x)=>a+x.v,0),cupo=o.filter(x=>x.tipo==="credito").reduce((a,x)=>a+x.v,0);return {f,L:o,apartar,cupo}}
+function txtCobros(C){const cu=C.L.filter(x=>x.tipo!=="credito"),cr=C.L.filter(x=>x.tipo==="credito");const y=[];
+  if(cu.length)y.push(`Deja listos ${$$(C.apartar)} en tu cuenta: ${cu.map(x=>`${x.tipo==="deuda"?"pago de ":""}${x.n} ${$$(x.v)}`).join(", ")}.`);
+  if(cr.length)y.push(`Con tarjeta de crédito: ${cr.map(x=>`${x.n} ${$$(x.v)} (${x.en})`).join(", ")}. Revisa que tengas cupo.`);return y.join(" ")}
+const horaCobro=N=>/^\d\d:\d\d$/.test(N.horaCobro||"")?N.horaCobro:"09:00";
+/* un aviso el día antes de cada fecha con cobros */
+function avisosCobros(){const N=S.config.notif||{};if(!N.on||N.cobros===false)return [];const o=[],ahora=Date.now();let PP;try{PP=proyeccion()}catch(e){}
+  for(let i=0;i<=35;i++){const a=sumarDias(hoy(),i),C=cobrosDe(sumarDias(a,1),PP);if(!C.L.length)continue;const ms=new Date(a+"T"+horaCobro(N)+":00").getTime();if(ms<=ahora-5*60000)continue;
+    o.push({id:"c-"+C.f,t:ms,titulo:C.apartar?`💳 Mañana te cobran ${$$(C.apartar)}`:`💳 Mañana se cobra ${$$(C.cupo)} a tu tarjeta`,texto:txtCobros(C)})}
+  return o}
+function avisoCobros(){try{const C=cobrosDe(sumarDias(hoy(),1));if(!C.L.length)return "";return `<div class="note warn" id="cobros-man" data-sec="plata"><b>💳 Mañana ${C.apartar?`te cobran ${$$(C.apartar)}`:`se cobra ${$$(C.cupo)} a tu tarjeta`}</b><br>${esc(txtCobros(C))}</div>`}catch(e){return ""}}
 function planNotificaciones(){
   const N=notifCfg();const plan={};const base=new Date();const PP=proyeccion();base.setHours(12,0,0,0);
   for(let i=0;i<45;i++){
@@ -2564,7 +2607,7 @@ function planNotificaciones(){
     const lineas=[];let titulo=null;
     const ultM=new Date(+mkM.slice(0,4),+mkM.slice(5,7),0).getDate();
     if(N.venc)for(const d of S.deudas){if(!deudaIniciada(d,mkM))continue;if(Math.min(num(d.vence),ultM)===diaM){const m=montoPlanDeuda(d,mkM,PP);if(m<=0)continue;lineas.push(`Mañana vence ${d.n}${m>0?": pagar "+$$(m):""}.`);titulo=titulo||"Mañana vence una deuda"}}
-    if(N.fijos)for(const x of S.config.fijos){if(fijoActivo(x,mkM)&&Math.min(num(x.dia),ultM)===diaM){lineas.push(fijoTarjeta(x)?`Mañana se cobra ${x.n} (${$$(x.v)}) a ${nombreDeuda(x.tarjeta)}. Márcalo en Mes para que quede en la tarjeta.`:`Mañana se paga ${x.n} (${$$(x.v)}). Márcalo en Mes cuando lo pagues.`);titulo=titulo||"Pago de mañana"}}
+    if(N.fijos)for(const x of S.config.fijos){if((S.fijosPagados[mkM]||{})[x.n])continue;if(fijoActivo(x,mkM)&&Math.min(num(x.dia),ultM)===diaM){lineas.push(fijoTarjeta(x)?`Mañana se cobra ${x.n} (${$$(x.v)}) a ${nombreDeuda(x.tarjeta)}. Márcalo en Mes para que quede en la tarjeta.`:`Mañana se paga ${x.n} (${$$(x.v)}). Márcalo en Mes cuando lo pagues.`);titulo=titulo||"Pago de mañana"}}
     if(N.sueldo)for(const x of S.config.ingresos){const ult=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(Math.min(num(x.dia)||0,ult)===dia){if(num(x.dia)>=20){const sig=new Date(dt.getFullYear(),dt.getMonth()+1,1);const nm=MESES_L[sig.getMonth()];const prim=S.deudas.filter(d=>deudaIniciada(d,hoy(sig).slice(0,7))&&saldoActual(d.id)>0).map(d=>num(d.vence)).sort((a,b)=>a-b)[0];lineas.push(`Hoy llega ${x.n}: es tu plata de ${nm}. Márcalo en Inicio con “Ya me llegó”. Las deudas de ${nm} se pagan desde el 1${prim?` (la primera vence el ${prim})`:""}.`)}else lineas.push(`Hoy llega ${x.n}. Márcalo como recibido y paga tus deudas con lo que dice Inicio.`);titulo=titulo||"Día de pago"}}
     if(N.venc&&dia===1&&S.deudas.some(d=>deudaIniciada(d,mk)&&saldoActual(d.id)>0)){lineas.push(`Empieza ${MESES_L[dt.getMonth()]}: si ya te llegó el sueldo, paga hoy tus deudas. Inicio te dice cuánto va a cada una.`);titulo=titulo||"Hoy se pagan las deudas"}
     {const ultD=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();if(N.fondoFin!==false&&dia===ultD&&!(S.cierres||{})[mk]){const esHoyMes=mk===mkHoy();const q=esHoyMes?quedaMes(mk):0;if(!esHoyMes||q>=1000)lineas.push(`Último día de ${MESES_L[dt.getMonth()]}${q>0?`: según lo que anotaste te quedan ${$$(q)}`:""}. Si te sobran, desde mañana decides en Inicio: sumarlos al disponible del mes nuevo, abonarlos a deudas o guardarlos.`);titulo=titulo||"Cierre de mes"}}
@@ -2592,6 +2635,13 @@ function subNotif(){
   if(N.on&&!perm)h+=`<div class="note bad" style="margin:8px 0 0">Android no le ha dado permiso a la app para mostrar notificaciones.<button class="btn" data-act="nt-permiso">Dar permiso</button></div>`;
   h+=`<label>Hora del recordatorio</label><input type="time" id="nt-hora" value="${N.hora}"><button class="btn sec" data-act="nt-hora">Guardar hora</button>
    <p class="small muted" style="margin:6px 0 0">Android puede mostrarla unos minutos antes o después para ahorrar batería.</p></div>
+   <div class="card" id="nt-cobros"><h2>Cobros de mañana</h2>`;
+  h+=sw(N.cobros!==false,"nt-tg",'data-k="cobros"',"Avisarme el día antes de un cobro","Un aviso aparte con el total que debes dejar listo en la cuenta");
+  if(!window.Android.programarAvisos)h+=`<div class="note bad" style="margin:8px 0 0">Tu app instalada es vieja: este aviso te llega junto con el recordatorio diario. Instala la última versión para recibirlo aparte.</div>`;
+  if(N.cobros!==false){h+=`<label>Hora del aviso</label><input type="time" id="nt-cobro" value="${horaCobro(N)}"><button class="btn sec" data-act="nt-cobro">Guardar hora</button>`;
+    let PP;try{PP=proyeccion()}catch(e){}const L=[];for(let i=1;i<=35&&L.length<6;i++){const C=cobrosDe(sumarDias(hoy(),i),PP);if(C.L.length)L.push(C)}
+    h+=L.length?`<div class="tag" style="margin-top:12px">Lo que viene</div><div class="list">${L.map(C=>`<div><b class="small">${fmtF(C.f)} · ${$$(C.apartar+C.cupo)}</b><div class="small muted">${esc(C.L.map(x=>`${x.n} ${$$(x.v)}${x.en?" ("+x.en+")":""}`).join(", "))}</div></div>`).join("")}</div>`:`<p class="small muted">No hay cobros en los próximos días.</p>`}
+  h+=`<p class="small muted" style="margin:10px 0 0">Salen de tus gastos fijos con día y de las fechas de pago de tus tarjetas. Lo que ya marcaste como pagado no se avisa.</p></div>
    <div class="card"><h2>¿Qué te recuerdo?</h2>`;
   h+=sw(N.diario,"nt-tg",'data-k="diario"',"Anotar los gastos del día","Todos los días");
   h+=sw(N.venc,"nt-tg",'data-k="venc"',"Vencimientos de deudas","El día antes, con cuánto pagar según el plan");
@@ -3590,7 +3640,7 @@ function proximosPagos(){const h=hoy(),P=proyeccion();const out=[];
     out.push({d,mk,f,dd:diasEntre(h,f),corte,salio:!!corte&&corte<h,ex,min,falta:Math.max(0,min-pag)})}
   return out.sort((a,b)=>a.dd-b.dd)}
 function avisoProximoPago(){try{if(!S.deudas.length)return "";const L=proximosPagos().filter(x=>x.mk>mkHoy()&&x.dd<=8&&x.falta>=1000);if(!L.length)return "";
-  return `<div class="note warn" data-sec="plata">⏰ ${L.map(x=>`<b>${esc(x.d.n)}</b> vence el ${fechaCorta(x.f)} (${x.dd===1?"mañana":"en "+x.dd+" días"}): ${x.ex?"mínimo del banco":"mínimo estimado"} ${$$(x.falta)}${!x.ex&&x.salio?`. El extracto del ${fechaCorta(x.corte)} ya debió salir: anótalo para saber el valor exacto`:""}`).join("<br>")}.<button class="mini" data-act="ir-tab" data-t="pagos" style="margin-top:8px">Pagar o anotar extracto</button></div>`}catch(e){return ""}}
+  return `<div class="note warn" data-sec="plata">⏰ ${L.map(x=>`<b>${esc(x.d.n)}</b> vence el ${fechaCorta(x.f)} (${x.dd===1?"mañana":"en "+x.dd+" días"}): ${x.ex?"mínimo del banco":"mínimo estimado"} ${$$(x.falta)}${!x.ex&&x.salio?`. El extracto del ${fechaCorta(x.corte)} ya debió salir: anótalo para saber el valor exacto`:""}`).join("<br>")}.<button class="mini" data-act="tip-ir" data-k="pagos" style="margin-top:8px">Pagar o anotar extracto</button></div>`}catch(e){return ""}}
 /* intereses que pagas por una compra en cuotas iguales de capital */
 function interesCuotas(monto,n,tasa){return monto*tasa*(n+1)/2}
 const CALENDARIO={1:["Enero no trae prima y llegan matrículas, SOAT y predial","Si tienes contrato laboral, tu empleador debe pagarte los intereses de las cesantías (12% anual sobre lo que tengas) a más tardar el 31 de enero. Es plata extra: decide desde ya a qué deuda va."],2:["Mes corto: 28 días para los mismos fijos","Muchas ciudades dan descuento por pagar el impuesto predial temprano. Si te aplica, el descuento suele rendir más que cualquier ahorro."],3:["Se acerca Semana Santa","Si vas a viajar, ponle tope al paseo desde hoy y apártalo en una meta. Lo que se paga con tarjeta en vacaciones se paga hasta mitad de año."],4:["Buen mes para revisar suscripciones","Sin primas ni fiestas grandes, abril muestra cuánto cuesta tu mes normal. Úsalo para calibrar el presupuesto."],5:["Día de la madre: define el regalo antes","Los precios suben en la semana del Día de la Madre. Comprar dos semanas antes, en efectivo, sale mejor."],6:["Este mes llega la prima de mitad de año","Repártela antes de que llegue: una parte a la tarjeta más cara, otra al fondo y una pequeña para ti."],7:["Julio después de la prima","Mira cuánto de la prima terminó en deudas o ahorro. Lo que no se asignó el primer día suele irse en gastos pequeños."],8:["Empieza la temporada de declaración de renta","Los vencimientos de personas naturales van de agosto a octubre según tu cédula. Revisa si estás obligado."],9:["Amor y Amistad","Acuerden un tope de regalo. Es de las fechas en que más se usa la tarjeta sin planearlo."],10:["Prepara fin de año desde octubre","Si separas algo cada quincena desde ya, diciembre no pasa por la tarjeta."],11:["Black Friday y descuentos de noviembre","Solo es descuento si ya lo ibas a comprar. Mete en la lista de 48 horas todo lo que veas en oferta."],12:["Diciembre es el mes que más se sale del plan","Regalos, ropa y salidas se juntan. Lo que pases a la tarjeta este mes se paga entre enero y febrero, cuando ya no hay prima."]};
@@ -4671,10 +4721,11 @@ function avisosVida(){const o=[];const ahora=Date.now(),lim=ahora+30*864e5;
   for(const t of vT()){if(t.hecha||!t.fecha||!t.hora||t.aviso==null)continue;const ms=new Date(t.fecha+"T"+t.hora+":00").getTime()-(num(t.aviso)||0)*60000;if(ms>ahora&&ms<lim)o.push({id:"t-"+t.id,t:ms,titulo:t.t,texto:`${t.aviso?`En ${t.aviso>=60?(t.aviso/60)+" h":t.aviso+" min"}: `:"Ahora: "}${t.t}${t.hora?" · "+horaBonita(t.hora):""}`})}
   for(const h of vH()){if(!h.hora)continue;for(let i=0;i<14;i++){const f=sumarDias(hoy(),i);if(!habToca(h,f)||habHecho(h,f)||(habSemanal(h)&&vecesSemana(h,f)>=metaSem(h)))continue;const ms=new Date(f+"T"+h.hora+":00").getTime();if(ms>ahora)o.push({id:"h-"+h.id+"-"+f,t:ms,titulo:`${h.emoji||"✨"} ${h.n}`,texto:`Es hora de: ${h.n}. ${rachaHab(h)?`Llevas ${rachaHab(h)} días seguidos.`:"Empieza tu racha hoy."}`})}}
   return o.sort((a,b)=>a.t-b.t).slice(0,60)}
+function avisosTodos(){let C=[];try{C=avisosCobros().filter(x=>x.t>Date.now())}catch(e){}return C.concat(avisosVida().slice(0,60-C.length)).sort((a,b)=>a.t-b.t)}
 let _avT=null,_avisados={};
-function sincronizarAvisos(){clearTimeout(_avT);_avT=setTimeout(()=>{try{if(ES_APK&&window.Android&&window.Android.programarAvisos)window.Android.programarAvisos(JSON.stringify(avisosVida()))}catch(e){}},500)}
+function sincronizarAvisos(){clearTimeout(_avT);_avT=setTimeout(()=>{try{if(ES_APK&&window.Android&&window.Android.programarAvisos)window.Android.programarAvisos(JSON.stringify(avisosTodos()))}catch(e){}},500)}
 /* con la app abierta (web, tablet o APK viejo) avisa en pantalla y con notificación del navegador */
-setInterval(()=>{try{if(!S)return;const ahora=Date.now();for(const a of avisosVida().concat(avisosVencidosRecientes()))if(a.t<=ahora&&ahora-a.t<5*60000&&!_avisados[a.id]){_avisados[a.id]=1;
+setInterval(()=>{try{if(!S)return;const ahora=Date.now();for(const a of avisosVida().concat(avisosVencidosRecientes(),avisosCobros()))if(a.t<=ahora&&ahora-a.t<5*60000&&!_avisados[a.id]){_avisados[a.id]=1;
   if(ES_APK&&window.Android&&window.Android.programarAvisos)continue;toast("🔔 "+a.texto,5000);sonUI("ok");try{if("Notification" in window&&Notification.permission==="granted")new Notification(a.titulo,{body:a.texto,icon:"icon-192.png"})}catch(e){}}}catch(e){}},20000);
 function avisosVencidosRecientes(){const o=[];const ahora=Date.now();for(const t of vT()){if(t.hecha||!t.fecha||!t.hora||t.aviso==null)continue;const ms=new Date(t.fecha+"T"+t.hora+":00").getTime()-(num(t.aviso)||0)*60000;if(ms<=ahora&&ahora-ms<5*60000)o.push({id:"t-"+t.id,t:ms,titulo:t.t,texto:t.t})}return o}
 
